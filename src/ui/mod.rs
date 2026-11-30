@@ -1,6 +1,7 @@
 //! GPUI front end: app shell, sidebar, command palette and screens.
 mod accounts;
 mod categories;
+mod cosmic;
 mod csv_import;
 mod date_field;
 mod date_filter_control;
@@ -112,6 +113,19 @@ impl View {
 pub const SHELL_CONTEXT: &str = "Shell";
 pub const PALETTE_CONTEXT: &str = "Palette";
 pub const MODAL_CONTEXT: &str = "Modal";
+
+/// On the COSMIC desktop, take the palette and fonts from the COSMIC theme
+/// instead of Omarchy's. Call after `gpui_omarchy::init` and before `install`.
+pub fn follow_desktop_theme(cx: &mut App) {
+    if cosmic::is_session() {
+        cosmic::follow(cx);
+    }
+}
+
+/// The window background the desktop theme asks for.
+pub fn window_background(cx: &App) -> gpui_kit::WindowBackgroundAppearance {
+    cosmic::window_background(cx)
+}
 
 pub fn install(cx: &mut App) {
     bind_keys(cx);

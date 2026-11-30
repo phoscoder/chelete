@@ -15,6 +15,7 @@ fn main() {
         .run(move |cx| {
             gpui_kit::init(cx);
             gpui_omarchy::init(cx);
+            ui::follow_desktop_theme(cx);
             ui::install(cx);
             cx.on_action(|_: &ui::Quit, cx| cx.quit());
             cx.on_window_closed(|cx, _| {
@@ -37,6 +38,8 @@ fn main() {
                 // Lets window rules and the desktop entry find the app (class "chelete").
                 app_id: Some("chelete".into()),
                 window_min_size: Some(size(px(760.), px(520.))),
+                // See-through and blurred when COSMIC's frosted windows are on.
+                window_background: ui::window_background(cx),
                 ..Default::default()
             };
             gpui_kit::open_window(options, cx, |window, cx| {

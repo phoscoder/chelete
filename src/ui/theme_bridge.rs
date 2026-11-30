@@ -1,6 +1,7 @@
 //! gpui-omarchy themes its own controls; gpui-component widgets (the date
 //! picker) read a separate theme. Copy the Omarchy palette across and keep it
-//! in step when the system theme changes.
+//! in step when the system theme changes. On COSMIC that palette is filled
+//! from the COSMIC theme (see `cosmic.rs`).
 //!
 //! It also swaps the UI font. gpui-omarchy defaults to the platform UI font,
 //! which resolves to Adwaita Sans on GNOME-flavoured systems, whereas Omarchy
@@ -23,8 +24,20 @@ fn use_omarchy_font(cx: &mut App) {
     t.mono_font_family = mono;
 }
 
+/// Use the COSMIC interface and monospace fonts, as COSMIC apps do.
+fn use_theme_fonts(cx: &mut App) {
+    let o = cx.omarchy().clone();
+    let t = ComponentTheme::global_mut(cx);
+    t.font_family = o.font;
+    t.mono_font_family = o.mono_font;
+}
+
 pub fn sync(cx: &mut App) {
-    use_omarchy_font(cx);
+    if super::cosmic::is_following(cx) {
+        use_theme_fonts(cx);
+    } else {
+        use_omarchy_font(cx);
+    }
     let o = cx.omarchy().clone();
     let t = ComponentTheme::global_mut(cx);
     t.background = o.background;
@@ -46,6 +59,10 @@ pub fn sync(cx: &mut App) {
     t.chart_3 = o.chart[2];
     t.chart_4 = o.chart[3];
     t.chart_5 = o.chart[4];
+    // gpui-component also keeps each colour as a token, and its window root
+    // paints `tokens.background` behind everything. Editing `colors` alone
+    // leaves the tokens at the library's defaults (a white window background).
+    t.tokens = (&t.colors).into();
 }
 
 /// Set the size of one rem for the whole app from a text size percentage.

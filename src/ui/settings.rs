@@ -82,12 +82,20 @@ impl Render for SettingsScreen {
     }
 }
 
+fn theme_source(cx: &App) -> &'static str {
+    if super::cosmic::is_following(cx) {
+        "Follows the COSMIC system theme"
+    } else {
+        "Follows the Omarchy system theme"
+    }
+}
+
 fn render_page(scale: &Entity<ChoiceState>, window: &mut Window, cx: &mut App) -> impl IntoElement {
     let t = cx.omarchy().clone();
     let theme_name = t.name.to_string();
 
     let appearance = panel("Appearance", cx)
-        .child(row("Theme", Some("Follows the Omarchy system theme"), theme_name, cx))
+        .child(row("Theme", Some(theme_source(cx)), theme_name, cx))
         .child(separator(cx))
         .child(separator(cx))
         .child(row("Text size", Some("Ctrl + larger, Ctrl - smaller, Ctrl 0 reset"), div().w(rems(7.)).child(select("text-scale", scale, window, cx)), cx))

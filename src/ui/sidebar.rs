@@ -2,7 +2,7 @@ use super::shell::Shell;
 use super::widgets::{element_tile, TileDetail};
 use super::{View, TogglePalette, ToggleSidebar};
 use gpui_kit::{div, prelude::*, rems, Context, Div, SharedString};
-use gpui_omarchy::{button, icon, keycap, ActiveTheme as _, ButtonVariant, IconName};
+use super::kit::{button, icon, keycap, ActivePalette as _, ButtonVariant, IconName};
 
 fn item(
     id: impl Into<SharedString>,
@@ -12,13 +12,15 @@ fn item(
     active: bool,
     collapsed: bool,
     cx: &mut Context<Shell>,
-) -> gpui_omarchy::Button {
+) -> gpui_kit::component::button::Button {
     let id: SharedString = id.into();
-    let t = cx.omarchy().clone();
+    let t = cx.palette().clone();
+    // COSMIC-style navigation: a soft highlight on the current page, no fill
+    // on the others.
     let variant = if active {
-        ButtonVariant::Primary
-    } else {
         ButtonVariant::Secondary
+    } else {
+        ButtonVariant::Ghost
     };
     button(id, "", variant, cx)
         .accessibility_label(label)
@@ -32,7 +34,7 @@ fn item(
 }
 
 pub fn sidebar(shell: &Shell, cx: &mut Context<Shell>) -> Div {
-    let t = cx.omarchy().clone();
+    let t = cx.palette().clone();
     let collapsed = shell.collapsed();
     let current = shell.view();
 
@@ -87,15 +89,15 @@ pub fn sidebar(shell: &Shell, cx: &mut Context<Shell>) -> Div {
         .flex()
         .flex_col()
         .flex_shrink_0()
-        .w(if collapsed { rems(3.25) } else { rems(15.) })
+        .w(if collapsed { rems(3.5) } else { rems(14.5) })
         .h_full()
-        .gap(rems(0.25))
+        .gap(rems(0.125))
         .p(rems(0.5))
         .border_r_1()
-        .border_color(t.border)
+        .border_color(t.divider())
         .bg(t.surface)
         .font_family(t.font.clone())
-        .text_size(rems(0.75))
+        .text_size(rems(0.875))
         .text_color(t.foreground)
         .child(
             div()

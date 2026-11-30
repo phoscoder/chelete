@@ -23,10 +23,9 @@ pub fn empty_db() -> Arc<DbState> {
 pub fn init(cx: &mut TestAppContext) {
     cx.update(|cx| {
         gpui_kit::init(cx);
-        gpui_omarchy::init(cx);
-        // Applying a fixed theme stops the filesystem watcher, which the
-        // deterministic test scheduler rejects.
-        gpui_omarchy::Theme::tokyo_night().apply(cx);
+        // A fixed theme: following COSMIC would start a filesystem watcher,
+        // which the deterministic test scheduler rejects.
+        super::kit::Palette::component_default(cx).apply(cx);
         super::install(cx);
     });
 }

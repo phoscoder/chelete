@@ -54,18 +54,20 @@ impl CsvField {
         ]
     }
 
-    #[allow(dead_code)]
+    /// The field a column is probably for, judging by its name.
     pub fn default_mapping_for_header(header: &str) -> Option<CsvField> {
-        let h = header.trim().to_lowercase().replace([' ', '_', '-'], "");
+        let h = header.trim().to_lowercase().replace([' ', '_', '-', '.'], "");
         match h.as_str() {
-            "date" | "transactiondate" | "transdate" | "posted" | "datetime" => {
+            "date" | "transactiondate" | "transdate" | "posted" | "datetime" | "bookingdate"
+            | "valuedate" | "posteddate" | "timestamp" => {
                 Some(CsvField::Date)
             }
-            "description" | "payee" | "memo" | "details" | "narrative" => {
+            "description" | "payee" | "memo" | "details" | "narrative" | "title"
+            | "remittanceinformation" => {
                 Some(CsvField::Description)
             }
             "merchant" => Some(CsvField::Merchant),
-            "amount" | "value" | "sum" => Some(CsvField::Amount),
+            "amount" | "value" | "sum" | "amountvalue" | "transactionamount" => Some(CsvField::Amount),
             "credit" | "deposit" | "income" | "received" | "inflow" => {
                 Some(CsvField::IncomeAmount)
             }
@@ -75,7 +77,7 @@ impl CsvField {
             "type" | "transactiontype" | "kind" => Some(CsvField::Type),
             "category" | "categoryname" => Some(CsvField::Category),
             "account" | "accountname" | "source" => Some(CsvField::Account),
-            "currency" | "cur" => Some(CsvField::Currency),
+            "currency" | "cur" | "amountcurrency" | "currencycode" => Some(CsvField::Currency),
             "notes" | "comment" | "note" => Some(CsvField::Notes),
             _ => None,
         }
@@ -113,7 +115,6 @@ impl Default for CsvMapping {
 }
 
 impl CsvMapping {
-    #[allow(dead_code)]
     pub fn from_headers(headers: &[String]) -> Self {
         let mut columns = std::collections::HashMap::new();
         for header in headers {
@@ -140,54 +141,8 @@ impl CsvMapping {
         }
     }
 
-    #[allow(dead_code)]
     fn suggest_field(header: &str) -> Option<CsvField> {
-        let h = header.trim().to_lowercase().replace([' ', '_', '-'], "");
-        if h == "date"
-            || h == "transactiondate"
-            || h == "transdate"
-            || h == "posted"
-            || h == "datetime"
-        {
-            Some(CsvField::Date)
-        } else if h == "description"
-            || h == "payee"
-            || h == "memo"
-            || h == "details"
-            || h == "narrative"
-        {
-            Some(CsvField::Description)
-        } else if h == "merchant" {
-            Some(CsvField::Merchant)
-        } else if h == "amount" || h == "value" || h == "sum" {
-            Some(CsvField::Amount)
-        } else if h == "credit"
-            || h == "deposit"
-            || h == "income"
-            || h == "received"
-            || h == "inflow"
-        {
-            Some(CsvField::IncomeAmount)
-        } else if h == "debit"
-            || h == "withdrawal"
-            || h == "payment"
-            || h == "expense"
-            || h == "outflow"
-        {
-            Some(CsvField::ExpenseAmount)
-        } else if h == "type" || h == "transactiontype" || h == "kind" {
-            Some(CsvField::Type)
-        } else if h == "category" || h == "categoryname" {
-            Some(CsvField::Category)
-        } else if h == "account" || h == "accountname" || h == "source" {
-            Some(CsvField::Account)
-        } else if h == "currency" || h == "cur" {
-            Some(CsvField::Currency)
-        } else if h == "notes" || h == "comment" || h == "note" {
-            Some(CsvField::Notes)
-        } else {
-            None
-        }
+        CsvField::default_mapping_for_header(header)
     }
 
     pub fn field_column(&self, field: CsvField) -> Option<&str> {

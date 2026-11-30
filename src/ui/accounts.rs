@@ -7,10 +7,9 @@ use gpui_kit::{
     div, prelude::*, rems, Context, Entity, EventEmitter, IntoElement, Render, Subscription,
     SharedString, Window,
 };
-use gpui_omarchy::{
-    button, empty_state, icon, input, panel, select, ActiveTheme as _, ButtonVariant,
-    ChoiceState, IconName,
-};
+use super::kit::{
+    button, empty_state, icon, input, panel, select, ActivePalette as _, ButtonVariant,
+    ChoiceState, IconName};
 use std::sync::Arc;
 
 enum Dialog {
@@ -127,7 +126,7 @@ impl AccountsScreen {
 
 impl Render for AccountsScreen {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let t = cx.omarchy().clone();
+        let t = cx.palette().clone();
         let actions = div()
             .flex()
             .gap(rems(0.5))
@@ -191,7 +190,7 @@ impl Render for AccountsScreen {
             .relative()
             .size_full()
             .overflow_y_scroll()
-            .p(rems(1.5))
+            .px(rems(2.)).py(rems(1.75))
             .flex()
             .flex_col()
             .gap(rems(1.))

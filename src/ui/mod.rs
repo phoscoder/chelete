@@ -1,10 +1,12 @@
 //! GPUI front end: app shell, sidebar, command palette and screens.
 mod accounts;
 mod categories;
+mod cosmic;
 mod csv_import;
 mod date_field;
 mod date_filter_control;
 mod icons;
+mod kit;
 mod overview;
 mod palette;
 mod projections;
@@ -12,7 +14,7 @@ mod shell;
 mod settings;
 mod sidebar;
 mod subscriptions;
-mod theme_bridge;
+mod text_scale;
 mod transaction_filter_control;
 mod transactions;
 mod widgets;
@@ -23,7 +25,7 @@ mod test_support;
 pub use shell::Shell;
 
 use gpui_kit::{actions, App, KeyBinding};
-use gpui_omarchy::IconName;
+use kit::IconName;
 
 actions!(
     chelete,
@@ -113,9 +115,23 @@ pub const SHELL_CONTEXT: &str = "Shell";
 pub const PALETTE_CONTEXT: &str = "Palette";
 pub const MODAL_CONTEXT: &str = "Modal";
 
+/// Theme the app: from the COSMIC theme on COSMIC, otherwise gpui-component's
+/// own light or dark theme to match the system. Call after `gpui_kit::init`.
+pub fn init_theme(cx: &mut App) {
+    if cosmic::is_session() {
+        cosmic::follow(cx);
+    } else {
+        kit::Palette::component_default(cx).apply(cx);
+    }
+}
+
+/// The window background the desktop theme asks for.
+pub fn window_background(cx: &App) -> gpui_kit::WindowBackgroundAppearance {
+    cosmic::window_background(cx)
+}
+
 pub fn install(cx: &mut App) {
     bind_keys(cx);
-    theme_bridge::install(cx);
 }
 
 pub fn bind_keys(cx: &mut App) {

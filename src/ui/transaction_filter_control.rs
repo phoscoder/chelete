@@ -7,7 +7,7 @@ use chelete_lib::commands::{Account, Category};
 use chelete_lib::transaction_filter::{TransactionFilter, UNCATEGORIZED};
 use gpui_kit::base::input::{InputEvent, InputState};
 use gpui_kit::{div, prelude::*, rems, App, Context, Div, Entity, Subscription, Window};
-use gpui_omarchy::{icon, input, select, ActiveTheme as _, ChoiceState, IconName};
+use super::kit::{icon, input, select, ActivePalette as _, ChoiceState, IconName};
 
 const ALL: &str = "all";
 
@@ -94,12 +94,11 @@ impl TransactionFilterControl {
             .gap(rems(0.5))
             .child(
                 // Same size as the date dropdown, stretched to its height so they line up.
-                div().w(rems(PRESET_WIDTH)).self_stretch().child(
+                div().w(rems(PRESET_WIDTH)).self_stretch().debug_selector(|| "tx-search".into()).child(
                     input("tx-search", &self.search, window, cx)
-                        .debug_selector(|| "tx-search".into())
                         .h_full()
                         .py(rems(0.))
-                        .prefix(icon(IconName::Search).size(rems(0.875)).text_color(cx.omarchy().secondary)),
+                        .prefix(icon(IconName::Search).size(rems(0.875)).text_color(cx.palette().secondary)),
                 ),
             )
             .child(div().w(rems(9.)).child(select("tx-kind", &self.kind, window, cx)))

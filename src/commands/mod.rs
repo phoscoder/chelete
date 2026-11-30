@@ -1424,6 +1424,174 @@ pub struct ExportData {
     pub subscriptions: Vec<Subscription>,
 }
 
+// ── Restore ──────────────────────────────────────────────────────
+
+/// What restoring a Chelete export adds (or would add, on a dry run).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RestoreSummary {
+    pub new_accounts: Vec<String>,
+    pub new_categories: usize,
+    pub transactions: usize,
+    pub duplicates: usize,
+    pub new_subscriptions: usize,
+}
+
+fn account_is_empty(tx: &rusqlite::Transaction, id: &str) -> Result<bool, String> {
+    tx.query_row(
+        "SELECT NOT EXISTS (SELECT 1 FROM transactions WHERE account_id = ?1 AND deleted_at IS NULL)",
+        params![id],
+        |row| row.get(0),
+    )
+    .map_err(|e| e.to_string())
+}
+
+/// The export in `path`, if it is one of Chelete's own.
+pub fn read_export(path: &str) -> Option<ExportData> {
+    let text = std::fs::read_to_string(path).ok()?;
+    serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()
+}
+
+/// Bring a Chelete export into this database as a backup: accounts and
+/// categories are matched by name and created when missing, so every
+/// transaction lands in its own account with its own category. With
+/// `dry_run` nothing is kept, which gives exact counts for the review step.
+pub fn restore_export(state: &DbState, data: &ExportData, skip_duplicates: bool, dry_run: bool) -> Result<RestoreSummary, String> {
+    use std::collections::HashMap;
+    let mut conn = state.0.lock().map_err(|e| e.to_string())?;
+    let tx = conn.transaction().map_err(|e| e.to_string())?;
+    let mut summary = RestoreSummary::default();
+    let key = |s: &str| s.trim().to_lowercase();
+
+    // Accounts. A new account takes the exported balance as it stands, which
+    // already includes its transactions; existing accounts move with each one.
+    let existing_accounts: HashMap<String, String> = load_accounts(&tx)?.into_iter().map(|(id, name)| (key(&name), id)).collect();
+    let mut account_ids: HashMap<&str, String> = HashMap::new();
+    let mut fresh_accounts = std::collections::HashSet::new();
+    for a in &data.accounts {
+        let id = match existing_accounts.get(&key(&a.name)) {
+            // An existing account with nothing in it yet is restored whole,
+            // balance included, as if it were new.
+            Some(id) if account_is_empty(&tx, id)? => {
+                tx.execute(
+                    "UPDATE accounts SET balance = ?1, updated_at = datetime('now') WHERE id = ?2",
+                    params![a.balance, id],
+                )
+                .map_err(|e| e.to_string())?;
+                fresh_accounts.insert(id.clone());
+                id.clone()
+            }
+            Some(id) => id.clone(),
+            None => {
+                let id = generate_id();
+                tx.execute(
+                    "INSERT INTO accounts (id, name, account_type, currency, balance, color, icon, is_active, sort_order)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                    params![id, a.name, a.account_type, a.currency, a.balance, a.color, a.icon, a.is_active as i32, a.sort_order],
+                )
+                .map_err(|e| e.to_string())?;
+                summary.new_accounts.push(a.name.clone());
+                fresh_accounts.insert(id.clone());
+                id
+            }
+        };
+        account_ids.insert(a.id.as_str(), id);
+    }
+
+    // Categories, parents before children so parent ids resolve.
+    let existing_categories: HashMap<(String, String), String> =
+        load_categories(&tx)?.into_iter().map(|(id, name, kind)| ((key(&name), kind), id)).collect();
+    let mut category_ids: HashMap<&str, String> = HashMap::new();
+    let mut ordered: Vec<&Category> = data.categories.iter().collect();
+    ordered.sort_by_key(|c| c.parent_id.is_some());
+    for c in ordered {
+        let id = match existing_categories.get(&(key(&c.name), c.category_type.clone())) {
+            Some(id) => id.clone(),
+            None => {
+                let id = generate_id();
+                let parent = c.parent_id.as_deref().and_then(|p| category_ids.get(p)).cloned();
+                tx.execute(
+                    "INSERT INTO categories (id, name, parent_id, category_type, icon, color, sort_order)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                    params![id, c.name, parent, c.category_type, c.icon, c.color, c.sort_order],
+                )
+                .map_err(|e| e.to_string())?;
+                summary.new_categories += 1;
+                id
+            }
+        };
+        category_ids.insert(c.id.as_str(), id);
+    }
+
+    // Transactions. Each row already here can stand for one row of the
+    // export, so restoring twice adds nothing while transactions that really
+    // do repeat in the export (two identical transfers on a day) all come back.
+    let mut existing: HashMap<(String, String, i64, String), usize> = HashMap::new();
+    for (account, date, amount, description) in load_existing_transactions(&tx)? {
+        *existing.entry((account, date, amount, key(&description))).or_default() += 1;
+    }
+    for t in &data.transactions {
+        let Some(account_id) = account_ids.get(t.account_id.as_str()).cloned() else {
+            return Err(format!("The export is incomplete: transaction \"{}\" belongs to an account it does not include.", t.description));
+        };
+        if skip_duplicates {
+            let seen = (account_id.clone(), t.transaction_date.clone(), t.amount, key(&t.description));
+            if let Some(count) = existing.get_mut(&seen).filter(|c| **c > 0) {
+                *count -= 1;
+                summary.duplicates += 1;
+                continue;
+            }
+        }
+        let category_id = t.category_id.as_deref().and_then(|c| category_ids.get(c)).cloned();
+        tx.execute(
+            "INSERT INTO transactions (id, account_id, category_id, transaction_type, amount, currency, description, merchant, notes, transaction_date)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+            params![generate_id(), account_id, category_id, t.transaction_type, t.amount, t.currency, t.description, t.merchant, t.notes, t.transaction_date],
+        )
+        .map_err(|e| e.to_string())?;
+        if !fresh_accounts.contains(&account_id) {
+            let change = if t.transaction_type == "income" { t.amount } else { -t.amount };
+            tx.execute(
+                "UPDATE accounts SET balance = balance + ?1, updated_at = datetime('now') WHERE id = ?2",
+                params![change, account_id],
+            )
+            .map_err(|e| e.to_string())?;
+        }
+        summary.transactions += 1;
+    }
+
+    // Subscriptions, matched by name.
+    let mut names: std::collections::HashSet<String> = {
+        let mut stmt = tx.prepare("SELECT name FROM subscriptions WHERE deleted_at IS NULL").map_err(|e| e.to_string())?;
+        let names = stmt
+            .query_map([], |row| row.get::<_, String>(0))
+            .map_err(|e| e.to_string())?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())?;
+        names.iter().map(|n| key(n)).collect()
+    };
+    for sub in &data.subscriptions {
+        if !names.insert(key(&sub.name)) {
+            continue;
+        }
+        let account_id = sub.account_id.as_deref().and_then(|a| account_ids.get(a)).cloned();
+        let category_id = sub.category_id.as_deref().and_then(|c| category_ids.get(c)).cloned();
+        tx.execute(
+            "INSERT INTO subscriptions (id, name, amount, currency, frequency, category_id, account_id, start_date, is_active)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            params![generate_id(), sub.name, sub.amount, sub.currency, sub.frequency, category_id, account_id, sub.start_date, sub.is_active as i32],
+        )
+        .map_err(|e| e.to_string())?;
+        summary.new_subscriptions += 1;
+    }
+
+    if dry_run {
+        tx.rollback().map_err(|e| e.to_string())?;
+    } else {
+        tx.commit().map_err(|e| e.to_string())?;
+    }
+    Ok(summary)
+}
+
 pub fn write_export_file(path: String, contents: String) -> Result<(), String> {
     std::fs::write(&path, contents).map_err(|e| format!("Failed to write file: {}", e))?;
     Ok(())
@@ -1617,6 +1785,73 @@ mod tests {
             default_currency: Some("USD".into()),
             skip_duplicates: skip,
         }
+    }
+
+    #[test]
+    fn an_export_restores_into_an_empty_database_with_its_accounts_and_categories() {
+        let source = seeded();
+        let mut data = export_data(&source).unwrap();
+        // The same coffee twice in one day is two real transactions.
+        let repeat = data.transactions[0].clone();
+        data.transactions.push(repeat);
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
+        crate::database::run_migrations(&conn).unwrap();
+        let target = DbState(Mutex::new(conn));
+
+        // One account already exists, empty: it is filled, not duplicated.
+        let first = &data.accounts[0];
+        create_account(&target, CreateAccountRequest { name: first.name.to_uppercase(), account_type: first.account_type.clone(), currency: first.currency.clone(), balance: 0, color: None, icon: None }).unwrap();
+
+        let plan = restore_export(&target, &data, true, true).unwrap();
+        assert_eq!(plan.transactions, data.transactions.len());
+        assert!(get_transactions(&target).unwrap().is_empty(), "a dry run keeps nothing");
+
+        let done = restore_export(&target, &data, true, false).unwrap();
+        assert_eq!(done, plan, "the dry run predicts the real one");
+        assert_eq!(done.new_accounts.len(), data.accounts.len() - 1, "the existing account is matched by name");
+        assert_eq!(get_accounts(&target).unwrap().len(), data.accounts.len());
+        let accounts = get_accounts(&target).unwrap();
+        for a in &data.accounts {
+            let restored = accounts.iter().find(|r| r.name.eq_ignore_ascii_case(&a.name)).unwrap();
+            assert_eq!(restored.balance, a.balance, "{} keeps its balance", a.name);
+        }
+        let name_of = |db: &DbState, id: &str| get_accounts(db).unwrap().into_iter().find(|a| a.id == id).unwrap().name.to_lowercase();
+        let category_of = |db: &DbState, id: &Option<String>| id.as_ref().map(|id| get_categories(db).unwrap().into_iter().find(|c| &c.id == id).unwrap().name);
+        assert_eq!(done.duplicates, 0, "a repeat inside the export is kept");
+        let mut before: Vec<_> = data.transactions.iter().map(|t| (t.description.clone(), name_of(&source, &t.account_id), category_of(&source, &t.category_id))).collect();
+        let mut after: Vec<_> = get_transactions(&target).unwrap().iter().map(|t| (t.description.clone(), name_of(&target, &t.account_id), category_of(&target, &t.category_id))).collect();
+        before.sort();
+        after.sort();
+        assert_eq!(before, after, "every transaction keeps its account and category");
+
+        let again = restore_export(&target, &data, true, false).unwrap();
+        assert_eq!((again.transactions, again.duplicates), (0, data.transactions.len()), "restoring twice adds nothing");
+        assert!(again.new_accounts.is_empty() && again.new_categories == 0 && again.new_subscriptions == 0);
+    }
+
+    #[test]
+    fn a_json_export_imports_back_as_the_same_transactions() {
+        let db = seeded();
+        let data = export_data(&db).unwrap();
+        assert!(!data.transactions.is_empty());
+        let dir = std::env::temp_dir().join(format!("chelete-cmd-json-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("chelete-export.json");
+        std::fs::write(&path, crate::export::export_to_json(&data).unwrap()).unwrap();
+        let path = path.to_string_lossy().to_string();
+
+        let account = get_accounts(&db).unwrap().remove(0);
+        let mapping = mapping_for(&path, &account.id);
+        let preview = crate::import::parse_csv_preview(&path, &mapping).unwrap();
+        assert_eq!(preview.format, crate::import::FileFormat::Json);
+        assert_eq!(preview.total_rows, data.transactions.len());
+        assert!(preview.rows.iter().all(|r| r.errors.is_empty()), "{:?}", preview.rows.iter().find(|r| !r.errors.is_empty()));
+
+        // Every row matches a transaction already in the database: same date,
+        // amount, description and account, so the round trip is lossless.
+        let result = import_transactions(&db, path, mapping, options(&account.id, true)).unwrap();
+        assert_eq!((result.imported, result.skipped), (0, data.transactions.len()), "{:?}", result.errors);
     }
 
     const REPEATS: &str = "Date,Description,Debit,Credit\n2026-03-01,Coffee,4.50,\n2026-03-01,Coffee,4.50,\n2026-03-02,Salary,,2000.00\n";

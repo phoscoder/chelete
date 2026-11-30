@@ -1,6 +1,6 @@
 //! Rules the CSV import dialog applies on top of the parser: column
 //! assignment, readiness, duplicate flagging and remembered mappings.
-use super::{AmountSource, CsvField, CsvMapping, ParsedRow};
+use super::{CsvField, CsvMapping, ParsedRow};
 use std::collections::HashMap;
 use std::path::Path;
 
@@ -20,13 +20,25 @@ pub fn set_column(mapping: &mut CsvMapping, header: &str, field: Option<CsvField
 
 /// Date, description, an amount, and some way to tell income from expense.
 pub fn is_valid_for_preview(mapping: &CsvMapping) -> bool {
+    missing_for_preview(mapping).is_empty()
+}
+
+/// What the mapping still lacks before rows can be previewed, in plain words.
+pub fn missing_for_preview(mapping: &CsvMapping) -> Vec<&'static str> {
     let has = |f| mapping.field_column(f).is_some();
-    let has_amount = has(CsvField::Amount) || has(CsvField::IncomeAmount) || has(CsvField::ExpenseAmount);
-    let has_type = has(CsvField::Type)
-        || has(CsvField::IncomeAmount)
-        || has(CsvField::ExpenseAmount)
-        || mapping.default_transaction_type.is_some();
-    has(CsvField::Date) && has(CsvField::Description) && has_amount && has_type
+    let split = has(CsvField::IncomeAmount) || has(CsvField::ExpenseAmount);
+    let mut missing = Vec::new();
+    if !has(CsvField::Date) {
+        missing.push("a Date column");
+    }
+    if !has(CsvField::Description) {
+        missing.push("a Description column");
+    }
+    if !(has(CsvField::Amount) || split) {
+        missing.push("an Amount column");
+    }
+    // With a single Amount column and no Type column, the sign gives the type.
+    missing
 }
 
 fn effective_account(row: &ParsedRow, mapping: &CsvMapping) -> Option<String> {
@@ -70,10 +82,11 @@ pub fn valid_count(rows: &[ParsedRow], duplicates: &[bool]) -> usize {
 
 /// What the preview's Type column shows. Only separate income/expense columns
 /// tell us the type before import.
+/// The type a row will import as, for the review table.
 pub fn type_label(row: &ParsedRow) -> &'static str {
-    match row.amount_source {
-        Some(AmountSource::IncomeColumn) => "income",
-        Some(AmountSource::ExpenseColumn) => "expense",
+    match row.transaction_type.as_deref() {
+        Some("income") => "income",
+        Some("expense") => "expense",
         _ => "—",
     }
 }
@@ -148,6 +161,20 @@ mod tests {
     }
 
     #[test]
+    fn missing_fields_are_listed_until_the_mapping_is_complete() {
+        let mut m = CsvMapping::default();
+        assert_eq!(missing_for_preview(&m).len(), 3);
+        m.columns.insert("When".into(), CsvField::Date);
+        m.columns.insert("What".into(), CsvField::Description);
+        m.columns.insert("Out".into(), CsvField::ExpenseAmount);
+        assert!(missing_for_preview(&m).is_empty(), "a split amount column also settles the type");
+        m.columns.remove("Out");
+        assert_eq!(missing_for_preview(&m), ["an Amount column"]);
+        m.columns.insert("Amt".into(), CsvField::Amount);
+        assert!(is_valid_for_preview(&m), "signed amounts settle the type");
+    }
+
+    #[test]
     fn a_field_comes_from_one_column_only() {
         let mut m = CsvMapping::from_headers(&headers(&["Date", "Memo", "Amount"]));
         set_column(&mut m, "Memo", Some(CsvField::Amount));
@@ -159,13 +186,13 @@ mod tests {
     }
 
     #[test]
-    fn readiness_needs_date_description_amount_and_a_type_source() {
+    fn readiness_needs_date_description_and_an_amount() {
         let mut m = CsvMapping::default();
         assert!(!is_valid_for_preview(&m));
         set_column(&mut m, "d", Some(CsvField::Date));
         set_column(&mut m, "p", Some(CsvField::Description));
         set_column(&mut m, "a", Some(CsvField::Amount));
-        assert!(!is_valid_for_preview(&m), "amount alone does not say income or expense");
+        assert!(is_valid_for_preview(&m), "a signed amount says income or expense by its sign");
         m.default_transaction_type = Some("expense".into());
         assert!(is_valid_for_preview(&m));
         m.default_transaction_type = None;
@@ -221,12 +248,12 @@ mod tests {
     }
 
     #[test]
-    fn type_label_reflects_split_amount_columns() {
+    fn type_label_shows_the_resolved_type() {
         let mut r = row(1, "d", "x", 1, None);
         assert_eq!(type_label(&r), "—");
-        r.amount_source = Some(AmountSource::IncomeColumn);
+        r.transaction_type = Some("income".into());
         assert_eq!(type_label(&r), "income");
-        r.amount_source = Some(AmountSource::ExpenseColumn);
+        r.transaction_type = Some("expense".into());
         assert_eq!(type_label(&r), "expense");
     }
 

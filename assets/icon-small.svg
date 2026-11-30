@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- The app icon without its small print, for 16 to 32 pixel sizes. -->
+  <rect x="16" y="16" width="480" height="480" rx="96" fill="#16230f"/>
+  <rect x="56" y="56" width="400" height="400" rx="24" fill="none" stroke="#c6e24a" stroke-width="28"/>
+  <text x="256" y="338" fill="#c6e24a" font-family="Liberation Mono, DejaVu Sans Mono, monospace" font-size="236" font-weight="bold" text-anchor="middle">Ch</text>
+</svg>

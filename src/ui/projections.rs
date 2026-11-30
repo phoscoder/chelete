@@ -8,8 +8,8 @@ use chelete_lib::projection::{
 };
 use gpui_kit::base::input::InputState;
 use gpui_kit::{div, prelude::*, rems, Context, Div, Entity, IntoElement, Render, SharedString, Subscription as GpuiSubscription, Window};
-use gpui_omarchy::chart::LineChart;
-use gpui_omarchy::{empty_state, input, panel, select, ActiveTheme as _, ChoiceState};
+use gpui_kit::component::chart::LineChart;
+use super::kit::{empty_state, input, panel, select, ActivePalette as _, ChoiceState};
 use std::sync::Arc;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -146,7 +146,7 @@ fn capitalize(word: &str) -> String {
 
 impl Render for ProjectionsScreen {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let t = cx.omarchy().clone();
+        let t = cx.palette().clone();
         let period = self.period(cx);
         let source = self.expense_source(cx);
         let sub_total = self.subscriptions_expense(period);
@@ -274,7 +274,7 @@ impl Render for ProjectionsScreen {
             .id("projections")
             .size_full()
             .overflow_y_scroll()
-            .p(rems(1.5))
+            .px(rems(2.)).py(rems(1.75))
             .flex()
             .flex_col()
             .gap(rems(1.))
@@ -286,6 +286,7 @@ impl Render for ProjectionsScreen {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ui::kit::ChoiceStateExt as _;
     use crate::ui::test_support::{init, seeded_db};
     use chelete_lib::commands::CreateSubscriptionRequest;
     use gpui_kit::{TestAppContext, VisualTestContext};
@@ -380,7 +381,7 @@ mod tests {
 
         let (income, source) = cx.update(|_, cx| (screen.read(cx).income.clone(), screen.read(cx).source.clone()));
         type_into(&income, "100", cx);
-        cx.update(|_, cx| source.update(cx, |c, cx| c.set_selected(Some(1), cx)));
+        cx.update(|window, cx| source.update(cx, |c, cx| c.set_selected(Some(1), window, cx)));
         cx.update(|_, cx| {
             let s = screen.read(cx);
             assert_eq!(s.subscriptions.len(), 1, "paused subscription excluded");
@@ -403,7 +404,7 @@ mod tests {
             assert_eq!(s.subscriptions_expense(PeriodType::Months), 12000);
             assert_eq!(s.subscriptions_expense(PeriodType::Weeks), 2769);
         });
-        cx.update(|_, cx| period_type.update(cx, |c, cx| c.set_selected(Some(0), cx)));
+        cx.update(|window, cx| period_type.update(cx, |c, cx| c.set_selected(Some(0), window, cx)));
         cx.update(|_, cx| assert_eq!(screen.read(cx).period(cx), PeriodType::Weeks));
     }
 }

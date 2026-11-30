@@ -15,7 +15,7 @@ use gpui_kit::{
     div, prelude::*, rems, Context, Entity, FocusHandle, Focusable, IntoElement, Render, Subscription,
     Window,
 };
-use gpui_omarchy::ActiveTheme as _;
+use super::kit::{ActivePalette as _, Corners, Palette as AppPalette};
 use std::sync::Arc;
 
 pub struct Shell {
@@ -55,11 +55,16 @@ impl Shell {
         let projections = cx.new(|cx| ProjectionsScreen::new(db.clone(), window, cx));
         let transactions = cx.new(|cx| TransactionsScreen::new(db.clone(), window, cx));
         let text_scale = clamp_text_scale(prefs.text_scale);
-        super::theme_bridge::set_text_scale(text_scale, window, cx);
-        let settings = cx.new(|cx| SettingsScreen::new(text_scale, window, cx));
-        cx.subscribe_in(&settings, window, |this, _, event: &SettingsEvent, window, cx| {
-            let SettingsEvent::TextScale(percent) = event;
-            this.set_text_scale(*percent, window, cx);
+        super::text_scale::set_text_scale(text_scale, window, cx);
+        let corners = Corners::from_key(&prefs.corners);
+        if cx.try_global::<Corners>() != Some(&corners) {
+            cx.set_global(corners);
+            AppPalette::reapply(cx);
+        }
+        let settings = cx.new(|cx| SettingsScreen::new(text_scale, corners, window, cx));
+        cx.subscribe_in(&settings, window, |this, _, event: &SettingsEvent, window, cx| match event {
+            SettingsEvent::TextScale(percent) => this.set_text_scale(*percent, window, cx),
+            SettingsEvent::Corners(corners) => this.set_corners(*corners, cx),
         })
         .detach();
         cx.subscribe(&transactions, Self::on_screen_event).detach();
@@ -135,15 +140,26 @@ impl Shell {
         self.prefs.text_scale
     }
 
+    /// Round or square every control and card.
+    pub fn set_corners(&mut self, corners: Corners, cx: &mut Context<Self>) {
+        cx.set_global(corners);
+        AppPalette::reapply(cx);
+        self.prefs.corners = corners.key().to_string();
+        if self.persist {
+            self.prefs.save();
+        }
+        cx.notify();
+    }
+
     /// Resize all text by scaling the window's rem, as a browser zoom would.
     pub fn set_text_scale(&mut self, percent: u16, window: &mut Window, cx: &mut Context<Self>) {
         let percent = clamp_text_scale(percent);
         self.prefs.text_scale = percent;
-        super::theme_bridge::set_text_scale(percent, window, cx);
+        super::text_scale::set_text_scale(percent, window, cx);
         if self.persist {
             self.prefs.save();
         }
-        self.settings.update(cx, |s, cx| s.show_scale(percent, cx));
+        self.settings.update(cx, |s, cx| s.show_scale(percent, window, cx));
         cx.notify();
     }
 
@@ -224,7 +240,7 @@ impl Focusable for Shell {
 
 impl Render for Shell {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let t = cx.omarchy().clone();
+        let t = cx.palette().clone();
         let content = match self.view {
             View::Overview => self.overview.clone().into_any_element(),
             View::Accounts => self.accounts.clone().into_any_element(),
@@ -262,8 +278,8 @@ impl Render for Shell {
             .text_color(t.foreground)
             .font_family(t.font.clone())
             // Everything not sized explicitly (tables, lists, labels) inherits the
-            // same 12px base the Omarchy controls use.
-            .text_size(rems(0.75))
+            // same 12px base the controls use.
+            .text_size(rems(0.875))
             .child(sidebar(self, cx))
             .child(div().flex_1().min_w_0().h_full().child(content))
             .when_some(self.palette.clone(), |el, palette| el.child(palette))
@@ -480,9 +496,25 @@ mod tests {
     fn the_settings_dropdown_changes_the_text_size(cx: &mut TestAppContext) {
         let (shell, cx) = setup(cx);
         let settings = cx.update(|_, cx| shell.read(cx).settings.clone());
-        cx.update(|_, cx| settings.update(cx, |s, cx| s.choose(150, cx)));
+        cx.update(|window, cx| settings.update(cx, |s, cx| s.choose(150, window, cx)));
         cx.update(|_, cx| assert_eq!(shell.read(cx).text_scale(), 150));
         assert_eq!(rem(cx), 24.0);
+    }
+
+    #[gpui_kit::test]
+    fn the_corners_setting_squares_and_rounds_the_controls(cx: &mut TestAppContext) {
+        use gpui_kit::component::Theme as ComponentTheme;
+        let (shell, cx) = setup(cx);
+        let settings = cx.update(|_, cx| shell.read(cx).settings.clone());
+        let radius = |cx: &mut gpui_kit::VisualTestContext| cx.update(|_, cx| ComponentTheme::global(cx).radius);
+
+        cx.update(|window, cx| settings.update(cx, |s, cx| s.choose_corners(Corners::Square, window, cx)));
+        assert_eq!(radius(cx), gpui_kit::px(0.));
+        cx.update(|_, cx| assert_eq!(shell.read(cx).prefs.corners, "square"));
+
+        cx.update(|window, cx| settings.update(cx, |s, cx| s.choose_corners(Corners::Rounded, window, cx)));
+        assert!(radius(cx) > gpui_kit::px(0.));
+        cx.update(|_, cx| assert_eq!(shell.read(cx).prefs.corners, "rounded"));
     }
 
     #[gpui_kit::test]
@@ -527,7 +559,7 @@ mod tests {
         let (shell, cx) = setup(cx);
         let before = measure(cx, "sidebar");
         let settings = cx.update(|_, cx| shell.read(cx).settings.clone());
-        cx.update(|_, cx| settings.update(cx, |s, cx| s.choose(200, cx)));
+        cx.update(|window, cx| settings.update(cx, |s, cx| s.choose(200, window, cx)));
         let after = measure(cx, "sidebar");
         assert!(after > before * 1.5, "200% vs 110% should nearly double the sidebar: {before} -> {after}");
     }
@@ -552,21 +584,21 @@ mod tests {
                 cx.update(|window, cx| window.draw(cx).clear(cx));
             }
             let width = measure(cx, "sidebar");
-            assert!((width - expected).abs() < 0.6, "sidebar is 15rem = {expected}px, was {width}px");
+            assert!((width - expected).abs() < 0.6, "sidebar is 14.5rem = {expected}px, was {width}px");
         };
 
-        sidebar_is(cx, 15.0 * 17.6); // 110% is the default
+        sidebar_is(cx, 14.5 * 17.6); // 110% is the default
         cx.simulate_keystrokes("ctrl-=");
         cx.update(|_, cx| assert_eq!(shell.read(cx).text_scale(), 125));
-        sidebar_is(cx, 15.0 * 20.0);
+        sidebar_is(cx, 14.5 * 20.0);
         cx.simulate_keystrokes("ctrl--");
         cx.simulate_keystrokes("ctrl--");
-        sidebar_is(cx, 15.0 * 16.0);
+        sidebar_is(cx, 14.5 * 16.0);
         cx.simulate_keystrokes("ctrl-0");
-        sidebar_is(cx, 15.0 * 17.6);
+        sidebar_is(cx, 14.5 * 17.6);
 
         let settings = cx.update(|_, cx| shell.read(cx).settings.clone());
-        cx.update(|_, cx| settings.update(cx, |s, cx| s.choose(200, cx)));
-        sidebar_is(cx, 15.0 * 32.0);
+        cx.update(|window, cx| settings.update(cx, |s, cx| s.choose(200, window, cx)));
+        sidebar_is(cx, 14.5 * 32.0);
     }
 }

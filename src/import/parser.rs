@@ -136,16 +136,28 @@ fn parse_record<'a>(
             }
         });
 
-    let transaction_type = mapping
-        .field_column(CsvField::Type)
-        .and_then(|c| cells.get(c).copied())
-        .map(|v| normalize_type(v.trim(), mapping))
-        .or_else(|| mapping.default_transaction_type.clone());
-
     let (amount_cents, amount_source, amount_error) = compute_amount(&cells, mapping);
     if let Some(err) = amount_error {
         errors.push(err);
     }
+
+    // The type, from the most specific source: a Type column, then which
+    // amount column (or sign) the amount came from, then the default type,
+    // and last the sign of a single amount column (positive means income).
+    let transaction_type = mapping
+        .field_column(CsvField::Type)
+        .and_then(|c| cells.get(c).copied())
+        .map(|v| normalize_type(v.trim(), mapping))
+        .or_else(|| match amount_source {
+            Some(AmountSource::IncomeColumn) => Some("income".to_string()),
+            Some(AmountSource::ExpenseColumn) => Some("expense".to_string()),
+            _ => None,
+        })
+        .or_else(|| mapping.default_transaction_type.clone())
+        .or_else(|| {
+            (amount_source == Some(AmountSource::AmountColumn) && mapping.field_column(CsvField::Type).is_none())
+                .then(|| "income".to_string())
+        });
 
     let currency = mapping
         .field_column(CsvField::Currency)
@@ -193,11 +205,7 @@ fn parse_record<'a>(
     if amount_cents.is_none() && !errors.iter().any(|e| e.contains("amount")) {
         errors.push("Amount is required.".to_string());
     }
-    let has_type_source = transaction_type.is_some()
-        || amount_source == Some(AmountSource::IncomeColumn)
-        || amount_source == Some(AmountSource::ExpenseColumn)
-        || mapping.default_transaction_type.is_some();
-    if !has_type_source {
+    if transaction_type.is_none() {
         errors.push(
             "Transaction type is required. Map a Type column, separate Income/Expense amount columns, or set a default type.".to_string(),
         );

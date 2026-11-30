@@ -1619,6 +1619,30 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_json_export_imports_back_as_the_same_transactions() {
+        let db = seeded();
+        let data = export_data(&db).unwrap();
+        assert!(!data.transactions.is_empty());
+        let dir = std::env::temp_dir().join(format!("chelete-cmd-json-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("chelete-export.json");
+        std::fs::write(&path, crate::export::export_to_json(&data).unwrap()).unwrap();
+        let path = path.to_string_lossy().to_string();
+
+        let account = get_accounts(&db).unwrap().remove(0);
+        let mapping = mapping_for(&path, &account.id);
+        let preview = crate::import::parse_csv_preview(&path, &mapping).unwrap();
+        assert_eq!(preview.format, crate::import::FileFormat::Json);
+        assert_eq!(preview.total_rows, data.transactions.len());
+        assert!(preview.rows.iter().all(|r| r.errors.is_empty()), "{:?}", preview.rows.iter().find(|r| !r.errors.is_empty()));
+
+        // Every row matches a transaction already in the database: same date,
+        // amount, description and account, so the round trip is lossless.
+        let result = import_transactions(&db, path, mapping, options(&account.id, true)).unwrap();
+        assert_eq!((result.imported, result.skipped), (0, data.transactions.len()), "{:?}", result.errors);
+    }
+
     const REPEATS: &str = "Date,Description,Debit,Credit\n2026-03-01,Coffee,4.50,\n2026-03-01,Coffee,4.50,\n2026-03-02,Salary,,2000.00\n";
 
     #[test]

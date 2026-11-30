@@ -1,5 +1,5 @@
 use super::mapping::{CsvField, CsvMapping};
-use csv::StringRecord;
+use super::source::{read_table, FileFormat};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -28,6 +28,7 @@ pub struct ParsedRow {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CsvPreview {
+    pub format: FileFormat,
     pub headers: Vec<String>,
     pub rows: Vec<ParsedRow>,
     pub total_rows: usize,
@@ -42,63 +43,39 @@ pub struct ImportResult {
 
 const PREVIEW_ROWS: usize = 20;
 
-/// Parse a CSV file and return a preview of the first rows.
+/// Read an import file (CSV or JSON) and parse a preview of its first rows.
 pub fn parse_csv_preview(path: &str, mapping: &CsvMapping) -> Result<CsvPreview, String> {
-    let mut reader = csv::Reader::from_path(path).map_err(|e| e.to_string())?;
-    let headers: Vec<String> = reader
-        .headers()
-        .map_err(|e| e.to_string())?
+    let table = read_table(path)?;
+    let rows = table
+        .records
         .iter()
-        .map(|s| s.to_string())
+        .take(PREVIEW_ROWS)
+        .enumerate()
+        .map(|(i, record)| parse_record(table.row_number(i), &table.headers, record.iter().map(String::as_str), mapping))
         .collect();
-
-    let mut rows = Vec::new();
-    let mut total_rows = 0usize;
-
-    for (idx, result) in reader.records().enumerate() {
-        total_rows += 1;
-        if idx >= PREVIEW_ROWS {
-            continue;
-        }
-        let record = result.map_err(|e| e.to_string())?;
-        let parsed = parse_record(idx + 2, &headers, &record, mapping);
-        rows.push(parsed);
-    }
-
-    Ok(CsvPreview {
-        headers,
-        rows,
-        total_rows,
-    })
+    Ok(CsvPreview { format: table.format, total_rows: table.records.len(), headers: table.headers, rows })
 }
 
-/// Parse every row of a CSV file.
+/// Parse every row of an import file (CSV or JSON).
 pub fn parse_csv_rows(path: &str, mapping: &CsvMapping) -> Result<Vec<ParsedRow>, String> {
-    let mut reader = csv::Reader::from_path(path).map_err(|e| e.to_string())?;
-    let headers: Vec<String> = reader
-        .headers()
-        .map_err(|e| e.to_string())?
+    let table = read_table(path)?;
+    Ok(table
+        .records
         .iter()
-        .map(|s| s.to_string())
-        .collect();
-
-    let mut rows = Vec::new();
-    for (idx, result) in reader.records().enumerate() {
-        let record = result.map_err(|e| e.to_string())?;
-        rows.push(parse_record(idx + 2, &headers, &record, mapping));
-    }
-    Ok(rows)
+        .enumerate()
+        .map(|(i, record)| parse_record(table.row_number(i), &table.headers, record.iter().map(String::as_str), mapping))
+        .collect())
 }
 
-fn parse_record(
+fn parse_record<'a>(
     row_index: usize,
-    headers: &[String],
-    record: &StringRecord,
+    headers: &'a [String],
+    record: impl IntoIterator<Item = &'a str>,
     mapping: &CsvMapping,
 ) -> ParsedRow {
     let cells: HashMap<&str, &str> = headers
         .iter()
-        .zip(record.iter())
+        .zip(record)
         .map(|(h, v)| (h.as_str(), v))
         .collect();
 
@@ -514,7 +491,7 @@ mod tests {
             "Debit".to_string(),
             "Credit".to_string(),
         ];
-        let record = StringRecord::from(vec!["2024-03-15", "Paycheck", "", "1500.00"]);
+        let record = csv::StringRecord::from(vec!["2024-03-15", "Paycheck", "", "1500.00"]);
         let mapping = CsvMapping::from_headers(&headers);
         let parsed = parse_record(2, &headers, &record, &mapping);
         assert_eq!(parsed.date, Some("2024-03-15".to_string()));
@@ -531,7 +508,7 @@ mod tests {
             "Amount".to_string(),
             "Type".to_string(),
         ];
-        let record = StringRecord::from(vec!["2024-03-15", "Groceries", "45.67", "Debit"]);
+        let record = csv::StringRecord::from(vec!["2024-03-15", "Groceries", "45.67", "Debit"]);
         let mut mapping = CsvMapping::from_headers(&headers);
         mapping.default_account_id = Some("acct-1".to_string());
         let parsed = parse_record(2, &headers, &record, &mapping);
@@ -547,7 +524,7 @@ mod tests {
             "Amount".to_string(),
             "Type".to_string(),
         ];
-        let record = StringRecord::from(vec!["2024-03-15", "Groceries", "45.67", "expense"]);
+        let record = csv::StringRecord::from(vec!["2024-03-15", "Groceries", "45.67", "expense"]);
         let mapping = CsvMapping::from_headers(&headers);
         let parsed = parse_record(2, &headers, &record, &mapping);
         assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);

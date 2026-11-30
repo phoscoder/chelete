@@ -14,8 +14,7 @@ fn main() {
         .with_assets(gpui_kit::assets::AllAssets)
         .run(move |cx| {
             gpui_kit::init(cx);
-            gpui_omarchy::init(cx);
-            ui::follow_desktop_theme(cx);
+            ui::init_theme(cx);
             ui::install(cx);
             cx.on_action(|_: &ui::Quit, cx| cx.quit());
             cx.on_window_closed(|cx, _| {

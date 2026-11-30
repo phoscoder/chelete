@@ -37,11 +37,18 @@ pub struct Prefs {
     pub sidebar_collapsed: bool,
     #[serde(default = "default_text_scale")]
     pub text_scale: u16,
+    /// Corner style: "system", "square" or "rounded".
+    #[serde(default = "default_corners")]
+    pub corners: String,
+}
+
+fn default_corners() -> String {
+    "system".into()
 }
 
 impl Default for Prefs {
     fn default() -> Self {
-        Self { sidebar_collapsed: false, text_scale: DEFAULT_TEXT_SCALE }
+        Self { sidebar_collapsed: false, text_scale: DEFAULT_TEXT_SCALE, corners: default_corners() }
     }
 }
 

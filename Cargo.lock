@@ -945,7 +945,6 @@ dependencies = [
  "csv",
  "dirs 5.0.1",
  "gpui-kit",
- "gpui-omarchy",
  "rusqlite",
  "serde",
  "serde_json",
@@ -2598,21 +2597,6 @@ dependencies = [
  "rust-embed",
  "wasm-bindgen",
  "wasm-bindgen-futures",
-]
-
-[[package]]
-name = "gpui-omarchy"
-version = "0.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e527176d8b0fddd1e67abfdaaef128db907c43d0e03a56b5deaeb523da721110"
-dependencies = [
- "async-channel",
- "chrono",
- "gpui-kit",
- "itertools 0.13.0",
- "notify 7.0.0",
- "num-traits",
- "toml 0.8.23",
 ]
 
 [[package]]

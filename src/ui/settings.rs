@@ -1,12 +1,12 @@
 use super::widgets::{choice, choice_value, element_tile, page_header, TileDetail};
 use chelete_lib::prefs::TEXT_SCALES;
 use gpui_kit::{div, prelude::*, rems, App, Context, Div, Entity, EventEmitter, IntoElement, Render, Subscription, Window};
-use gpui_omarchy::{panel, select, separator, ActiveTheme as _, ChoiceState};
+use super::kit::{panel, select, separator, ActivePalette as _, ChoiceState, ChoiceStateExt as _, Corners};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 fn row(label: &str, description: Option<&str>, value: impl IntoElement, cx: &App) -> Div {
-    let t = cx.omarchy();
+    let t = cx.palette();
     div()
         .flex()
         .items_center()
@@ -23,6 +23,7 @@ fn row(label: &str, description: Option<&str>, value: impl IntoElement, cx: &App
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SettingsEvent {
     TextScale(u16),
+    Corners(Corners),
 }
 
 pub struct SettingsScreen {
@@ -30,7 +31,8 @@ pub struct SettingsScreen {
     /// The size the dropdown currently shows, so showing a size chosen
     /// elsewhere (the keyboard) is not mistaken for a new choice.
     shown: u16,
-    _sub: Subscription,
+    corners: Entity<ChoiceState>,
+    _subs: Vec<Subscription>,
 }
 
 impl EventEmitter<SettingsEvent> for SettingsScreen {}
@@ -40,8 +42,19 @@ fn scale_items() -> Vec<(String, String)> {
 }
 
 impl SettingsScreen {
-    pub fn new(text_scale: u16, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(text_scale: u16, corners: Corners, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let scale = choice(scale_items(), Some(&text_scale.to_string()), window, cx);
+        let corner_items = Corners::ALL.iter().map(|c| (c.key().to_string(), c.label().to_string())).collect();
+        let corners_choice = choice(corner_items, Some(corners.key()), window, cx);
+        let mut shown_corners = corners;
+        let corners_sub = cx.observe(&corners_choice, move |_, state, cx| {
+            if let Some(chosen) = choice_value(&state, cx).map(|v| Corners::from_key(&v)) {
+                if chosen != shown_corners {
+                    shown_corners = chosen;
+                    cx.emit(SettingsEvent::Corners(chosen));
+                }
+            }
+        });
         let sub = cx.observe(&scale, |this, state, cx| {
             if let Some(percent) = choice_value(&state, cx).and_then(|v| v.parse::<u16>().ok()) {
                 if percent != this.shown {
@@ -50,17 +63,17 @@ impl SettingsScreen {
                 }
             }
         });
-        Self { scale, shown: text_scale, _sub: sub }
+        Self { scale, shown: text_scale, corners: corners_choice, _subs: vec![sub, corners_sub] }
     }
 
     /// Reflect a size that was changed elsewhere (a keyboard shortcut).
-    pub fn show_scale(&mut self, percent: u16, cx: &mut Context<Self>) {
+    pub fn show_scale(&mut self, percent: u16, window: &mut Window, cx: &mut Context<Self>) {
         if self.shown == percent {
             return;
         }
         self.shown = percent;
         let index = TEXT_SCALES.iter().position(|s| *s == percent);
-        self.scale.update(cx, |state, cx| state.set_selected(index, cx));
+        self.scale.update(cx, |state, cx| state.set_selected(index, window, cx));
         cx.notify();
     }
 
@@ -70,15 +83,21 @@ impl SettingsScreen {
     }
 
     #[cfg(test)]
-    pub fn choose(&mut self, percent: u16, cx: &mut Context<Self>) {
+    pub fn choose_corners(&mut self, corners: Corners, window: &mut Window, cx: &mut Context<Self>) {
+        let index = Corners::ALL.iter().position(|c| *c == corners);
+        self.corners.update(cx, |state, cx| state.set_selected(index, window, cx));
+    }
+
+    #[cfg(test)]
+    pub fn choose(&mut self, percent: u16, window: &mut Window, cx: &mut Context<Self>) {
         let index = TEXT_SCALES.iter().position(|s| *s == percent);
-        self.scale.update(cx, |state, cx| state.set_selected(index, cx));
+        self.scale.update(cx, |state, cx| state.set_selected(index, window, cx));
     }
 }
 
 impl Render for SettingsScreen {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        render_page(&self.scale, window, cx)
+        render_page(&self.scale, &self.corners, window, cx)
     }
 }
 
@@ -86,12 +105,12 @@ fn theme_source(cx: &App) -> &'static str {
     if super::cosmic::is_following(cx) {
         "Follows the COSMIC system theme"
     } else {
-        "Follows the Omarchy system theme"
+        "Follows the system light or dark setting"
     }
 }
 
-fn render_page(scale: &Entity<ChoiceState>, window: &mut Window, cx: &mut App) -> impl IntoElement {
-    let t = cx.omarchy().clone();
+fn render_page(scale: &Entity<ChoiceState>, corners: &Entity<ChoiceState>, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    let t = cx.palette().clone();
     let theme_name = t.name.to_string();
 
     let appearance = panel("Appearance", cx)
@@ -100,7 +119,7 @@ fn render_page(scale: &Entity<ChoiceState>, window: &mut Window, cx: &mut App) -
         .child(separator(cx))
         .child(row("Text size", Some("Ctrl + larger, Ctrl - smaller, Ctrl 0 reset"), div().w(rems(7.)).child(select("text-scale", scale, window, cx)), cx))
         .child(separator(cx))
-        .child(row("Corners", Some("Square, like the rest of Omarchy"), "Square", cx));
+        .child(row("Corners", Some("Desktop default follows the system theme"), div().w(rems(9.)).child(select("corners", corners, window, cx)), cx));
 
     let finance = panel("Finance", cx)
         .child(row("Base Currency", None, "USD", cx))
@@ -123,7 +142,7 @@ fn render_page(scale: &Entity<ChoiceState>, window: &mut Window, cx: &mut App) -
         .child(div().text_color(t.secondary).child(
             "A fast, keyboard-driven personal finance tracker for Linux. Manage accounts, \
              track transactions, and project your balance over time — without touching the \
-             mouse. Built for Omarchy with live theme integration.",
+             mouse. Follows your desktop theme live.",
         ))
         .child(separator(cx))
         .child(row("Author", None, "Victor Phos", cx))
@@ -134,7 +153,7 @@ fn render_page(scale: &Entity<ChoiceState>, window: &mut Window, cx: &mut App) -
         .id("settings")
         .size_full()
         .overflow_y_scroll()
-        .p(rems(1.5))
+        .px(rems(2.)).py(rems(1.75))
         .flex()
         .flex_col()
         .gap(rems(1.))

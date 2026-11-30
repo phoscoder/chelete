@@ -1,11 +1,11 @@
 //! Small building blocks shared by the screens: page headers, form fields,
 //! modals, inputs and choice lists.
 use gpui_kit::base::input::InputState;
-use gpui_kit::{
+use gpui_kit::{px, 
     div, prelude::*, rems, App, Context, Div, Entity, FontWeight, IntoElement, MouseButton,
     MouseDownEvent, SharedString, Window,
 };
-use gpui_omarchy::{ActiveTheme as _, ChoiceItem, ChoiceState};
+use super::kit::{ActivePalette as _, ChoiceItem, ChoiceState, ChoiceStateExt as _};
 
 /// Emitted by screens and forms so the shell can show a toast.
 #[derive(Clone, Debug)]
@@ -23,7 +23,7 @@ impl ScreenEvent {
 }
 
 pub fn page_header(title: &str, actions: impl IntoElement, cx: &App) -> Div {
-    let t = cx.omarchy();
+    let t = cx.palette();
     div()
         .flex()
         .items_center()
@@ -31,9 +31,9 @@ pub fn page_header(title: &str, actions: impl IntoElement, cx: &App) -> Div {
         .child(
             div()
                 .debug_selector(|| "page-title".into())
-                .text_size(rems(1.25))
-                .font_weight(FontWeight::BOLD)
-                .text_color(t.foreground)
+                .text_size(rems(1.75))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(t.bright)
                 .child(title.to_string()),
         )
         .child(div().flex().gap(rems(0.5)).child(actions))
@@ -44,8 +44,8 @@ pub fn field(label: &str, body: impl IntoElement, cx: &App) -> Div {
         .flex()
         .flex_col()
         .flex_1()
-        .gap(rems(0.25))
-        .child(div().text_color(cx.omarchy().secondary).child(label.to_string()))
+        .gap(rems(0.375))
+        .child(div().text_size(rems(0.8125)).font_weight(FontWeight::MEDIUM).text_color(cx.palette().secondary).child(label.to_string()))
         .child(body)
 }
 
@@ -68,7 +68,10 @@ pub fn modal_sized(
     on_dismiss: impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static,
     cx: &App,
 ) -> gpui_kit::Stateful<Div> {
-    let t = cx.omarchy();
+    let t = cx.palette();
+    let (_, radius_lg) = t.corner_radius(cx);
+    // Dialogs round a little more than cards, and stay square when asked.
+    let dialog_radius = if radius_lg > px(0.) { radius_lg + px(4.) } else { radius_lg };
     div()
         .id("modal-backdrop")
         .key_context(super::MODAL_CONTEXT)
@@ -79,7 +82,7 @@ pub fn modal_sized(
         .flex()
         .justify_center()
         .items_center()
-        .bg(t.background.opacity(0.6))
+        .bg(gpui_kit::black().opacity(0.4))
         .occlude()
         .on_mouse_down(MouseButton::Left, on_dismiss)
         .child(
@@ -90,18 +93,27 @@ pub fn modal_sized(
                 .max_h_full()
                 .flex()
                 .flex_col()
-                .gap(rems(0.875))
-                .p(rems(1.125))
+                .gap(rems(1.))
+                .p(rems(1.5))
                 .border_1()
-                .border_color(t.border)
-                .bg(t.background)
+                .border_color(t.divider())
+                .rounded(dialog_radius)
+                .shadow(vec![gpui_kit::BoxShadow {
+                    color: gpui_kit::black().opacity(0.24),
+                    offset: gpui_kit::point(px(0.), px(8.)),
+                    blur_radius: px(24.),
+                    spread_radius: px(0.),
+                    inset: false,
+                }])
+                .bg(t.solid)
                 .font_family(t.font.clone())
-                .text_size(rems(0.75))
+                .text_size(rems(0.875))
                 .text_color(t.foreground)
                 .child(
                     div()
-                        .text_size(rems(1.))
-                        .font_weight(FontWeight::BOLD)
+                        .text_size(rems(1.125))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(t.bright)
                         .child(title.to_string()),
                 )
                 .child(body),
@@ -145,17 +157,11 @@ pub fn choice<V: 'static>(
         .into_iter()
         .map(|(v, l)| ChoiceItem::new(SharedString::from(v), SharedString::from(l)))
         .collect();
-    cx.new(|cx| {
-        let state = ChoiceState::new(items, window, cx);
-        match selected {
-            Some(i) => state.default_selected(i),
-            None => state,
-        }
-    })
+    cx.new(|cx| ChoiceState::choices(items, selected, window, cx))
 }
 
 pub fn choice_value(state: &Entity<ChoiceState>, cx: &App) -> Option<String> {
-    state.read(cx).selected().map(|i| i.value.to_string())
+    state.read(cx).selected_value().map(|v| v.to_string())
 }
 
 /// The standard account types, in the order the web UI listed them.
@@ -180,7 +186,7 @@ use chelete_lib::paging::{Pager, PER_PAGE_OPTIONS};
 use gpui_kit::base::CheckboxState;
 use gpui_kit::{ClickEvent, EventEmitter};
 use gpui_kit::base::Checkbox;
-use gpui_omarchy::{button, checkbox, select, ButtonVariant};
+use super::kit::{button, checkbox, select, ButtonVariant, Disableable as _};
 
 pub fn check(
     id: impl Into<gpui_kit::ElementId>,
@@ -211,7 +217,7 @@ pub fn pagination_bar(
     window: &mut Window,
     cx: &mut App,
 ) -> Div {
-    let t = cx.omarchy().clone();
+    let t = cx.palette().clone();
     div()
         .flex()
         .items_center()
@@ -287,7 +293,7 @@ impl Render for ConfirmDialog {
             .flex()
             .flex_col()
             .gap(rems(1.))
-            .child(div().text_color(cx.omarchy().secondary).child(self.message.clone()))
+            .child(div().text_color(cx.palette().secondary).child(self.message.clone()))
             .child(
                 div()
                     .flex()
@@ -316,12 +322,12 @@ pub fn plural(count: usize, singular: &str) -> String {
 }
 
 pub fn dim(text: impl Into<SharedString>, cx: &App) -> Div {
-    div().text_color(cx.omarchy().secondary).child(text.into())
+    div().text_color(cx.palette().secondary).child(text.into())
 }
 
 /// A table cell: fixed width in rems, or flexible when `None`.
 pub fn cell(width: Option<f32>, child: impl IntoElement) -> Div {
-    let base = div().min_w_0().px(rems(0.5));
+    let base = div().min_w_0().px(rems(0.75));
     match width {
         Some(w) => base.w(rems(w)).flex_shrink_0().child(child),
         None => base.flex_1().child(child),
@@ -403,11 +409,10 @@ pub enum TileDetail {
 }
 
 /// A periodic-table tile: atomic number top left, the symbol large in the
-/// middle and the name along the bottom. It is set in the font chosen with
-/// `omarchy font set` (read from fontconfig by gpui-omarchy), so it matches the
-/// terminal and the rest of the desktop. `size` is the side length in rems.
+/// middle and the name along the bottom, set in the theme's monospace font.
+/// `size` is the side length in rems.
 pub fn element_tile(size: f32, detail: TileDetail, cx: &App) -> Div {
-    let t = cx.omarchy();
+    let t = cx.palette();
     let small = |factor: f32| rems((size * factor).max(0.5));
     div()
         .relative()

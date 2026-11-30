@@ -1,10 +1,8 @@
 //! COSMIC desktop integration.
 //!
-//! Under a COSMIC session the Omarchy palette files do not exist, so the app
-//! would fall back to Tokyo Night. Instead, read the active COSMIC theme with
-//! libcosmic's `cosmic-theme` crate, project it onto the gpui-omarchy palette
-//! the rest of the UI is styled with, and follow light/dark switches and theme
-//! edits made in COSMIC Settings.
+//! Read the active COSMIC theme with libcosmic's `cosmic-theme` crate, project
+//! it onto the app palette (`kit::Palette`) the rest of the UI is styled with,
+//! and follow light/dark switches and theme edits made in COSMIC Settings.
 
 /// True when the session runs the COSMIC desktop.
 ///
@@ -39,9 +37,8 @@ pub fn window_background(_cx: &gpui_kit::App) -> gpui_kit::WindowBackgroundAppea
 mod imp {
     use cosmic_theme::palette::Srgba;
     use cosmic_theme::{Theme as CosmicTheme, ThemeMode};
-    use gpui_kit::base::ThemeAppearance;
-    use gpui_kit::{App, Global, Hsla, Rgba, Task, WindowBackgroundAppearance};
-    use gpui_omarchy::Theme;
+    use super::super::kit::Palette as Theme;
+    use gpui_kit::{px, App, Global, Hsla, Rgba, Task, WindowBackgroundAppearance};
 
     /// Keeps the config watchers and the reload task alive.
     struct CosmicWatcher {
@@ -66,7 +63,6 @@ mod imp {
     fn apply(theme: Theme, frosted: bool, cx: &mut App) {
         let changed = cx.try_global::<Frosted>().is_none_or(|f| f.0 != frosted);
         cx.set_global(Frosted(frosted));
-        // `apply` also stops gpui-omarchy following the (absent) Omarchy theme.
         theme.apply(cx);
         if changed {
             let background = window_background(cx);
@@ -153,10 +149,10 @@ mod imp {
         .map(hsla);
         Theme {
             name: format!("COSMIC {}", c.name).into(),
-            appearance: if c.is_dark { ThemeAppearance::Dark } else { ThemeAppearance::Light },
+            dark: c.is_dark,
             background,
+            solid: hsla(c.bg_color()),
             surface: hsla(c.primary_container_color()),
-            inset: hsla(c.secondary_container_color()),
             foreground,
             secondary: mix(foreground, background, 0.3),
             bright: hsla(c.on_primary_container_color()),
@@ -170,6 +166,9 @@ mod imp {
             chart: chart_palette(accent, &candidates),
             font: c.font.family.clone().into(),
             mono_font: c.mono_font.family.clone().into(),
+            // COSMIC's "small" radius rounds controls, "medium" rounds cards.
+            radius: px(c.radius_s()[0]),
+            radius_lg: px(c.radius_m()[0]),
         }
     }
 
@@ -215,15 +214,14 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn maps_cosmic_defaults_onto_the_palette() {
-        use gpui_kit::base::ThemeAppearance;
         let dark = imp::from_cosmic(&cosmic_theme::Theme::dark_default());
-        assert_eq!(dark.appearance, ThemeAppearance::Dark);
+        assert!(dark.dark);
         assert!(dark.foreground.l > dark.background.l, "dark themes have light text");
         assert_eq!(dark.chart[0], dark.accent, "charts lead with the accent");
         assert!(!dark.font.is_empty() && !dark.mono_font.is_empty());
 
         let light = imp::from_cosmic(&cosmic_theme::Theme::light_default());
-        assert_eq!(light.appearance, ThemeAppearance::Light);
+        assert!(!light.dark);
         assert!(light.foreground.l < light.background.l, "light themes have dark text");
         assert_eq!(light.background.a, 1., "backgrounds stay opaque");
     }

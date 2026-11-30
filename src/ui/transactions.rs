@@ -21,9 +21,8 @@ use gpui_kit::{
     div, prelude::*, px, rems, Context, Entity, EventEmitter, IntoElement, Render, SharedString,
     Subscription, Window,
 };
-use gpui_omarchy::{
-    button, icon, icon_button, input, select, ActiveTheme as _, ButtonVariant, ChoiceState, IconName,
-};
+use super::kit::{table_frame, table_head, table_row, 
+    button, icon, icon_button, input, select, ActivePalette as _, ButtonVariant, ChoiceState, IconName};
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -327,7 +326,7 @@ impl Render for TransactionsScreen {
             let keep = self.filters.filter(cx);
             self.rebuild_filters(&keep, window, cx);
         }
-        let t = cx.omarchy().clone();
+        let t = cx.palette().clone();
         let today = chrono::Local::now().date_naive();
         let filtering = !self.filters.filter(cx).is_empty();
         let filtered = self.filtered(cx);
@@ -343,7 +342,7 @@ impl Render for TransactionsScreen {
                 .flex()
                 .gap(rems(0.5))
                 .child(
-                    button("import-csv", "Import CSV", ButtonVariant::Outline, cx)
+                    button("import-csv", "Import", ButtonVariant::Outline, cx)
                         .child(icon(IconName::Upload).size(rems(0.875)))
                         .on_click(cx.listener(|this, _, window, cx| this.open_import(window, cx))),
                 )
@@ -368,13 +367,7 @@ impl Render for TransactionsScreen {
             let text = if none_at_all { "No transactions yet. Add one to get started." } else { "No transactions match the search and filters." };
             div().py(rems(3.)).flex().justify_center().text_color(t.secondary).child(text).into_any_element()
         } else {
-            let header = div()
-                .flex()
-                .items_center()
-                .py(rems(0.375))
-                .bg(t.surface)
-                .text_color(t.bright)
-                .font_weight(gpui_kit::FontWeight::BOLD)
+            let header = table_head(cx)
                 .child(cell(Some(2.5), check("select-page", "", header_state, {
                     let screen = cx.entity();
                     move |_, cx| screen.update(cx, |s, cx| s.toggle_page(cx))
@@ -386,7 +379,7 @@ impl Render for TransactionsScreen {
                 .child(cell(None, self.sort_header("Account", SortKey::Account, false, cx)))
                 .child(cell(Some(8.), self.sort_header("Amount", SortKey::Amount, true, cx)))
                 .child(cell(Some(7.5), ""));
-            let mut list = div().flex().flex_col().border_1().border_color(t.border).child(header);
+            let mut list = table_frame(cx).child(header);
             for tx in rows {
                 let category = self.category(&tx.category_id).cloned();
                 let account = self.account_name(&tx.account_id).map(str::to_string);
@@ -396,13 +389,7 @@ impl Render for TransactionsScreen {
                 let (view, edit, del) = (tx.clone(), tx.clone(), tx.id.clone());
                 let tint = if tx.transaction_type == "income" { t.success } else { t.danger };
                 list = list.child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .py(rems(0.25))
-                        .border_t_1()
-                        .border_color(t.border)
-                        .hover(|st| st.bg(t.surface))
+                    table_row(cx)
                         .child(cell(Some(2.5), check(key("sel"), "", if checked { gpui_kit::base::CheckboxState::Checked } else { gpui_kit::base::CheckboxState::Unchecked }, {
                             let screen = cx.entity();
                             move |_, cx| screen.update(cx, |s, cx| s.toggle(&row_id, cx))
@@ -481,7 +468,7 @@ impl Render for TransactionsScreen {
             .relative()
             .size_full()
             .overflow_y_scroll()
-            .p(rems(1.5))
+            .px(rems(2.)).py(rems(1.75))
             .flex()
             .flex_col()
             .gap(rems(1.))
@@ -755,7 +742,7 @@ impl Render for TransactionForm {
                 let hint = match self.charges(cx) {
                     Charges::Unknown => dim(format!("Optional. Charges are worked out from the {} balance of {}.", account.name, format_balance(account.balance)), cx),
                     Charges::Fee(fee) => dim(format!("Charges: {}", format_balance(fee)), cx),
-                    Charges::TooHigh => div().text_color(cx.omarchy().danger).child("More than the account would have after this payment"),
+                    Charges::TooHigh => div().text_color(cx.palette().danger).child("More than the account would have after this payment"),
                 };
                 field("Balance left", div().flex().flex_col().gap(rems(0.25)).child(input("tx-balance-left", &self.balance_left, window, cx)).child(hint), cx)
             }))
@@ -862,6 +849,7 @@ impl Render for ExportDialog {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ui::kit::ChoiceStateExt as _;
     use crate::ui::test_support::{init, seeded_db};
     use chelete_lib::date_filter::DateFilter;
     use gpui_kit::component::calendar::Date;
@@ -889,7 +877,7 @@ mod tests {
     fn select_filter(screen: &Entity<TransactionsScreen>, filter: DateFilter, cx: &mut VisualTestContext) {
         let index = DateFilter::ALL_FILTERS.iter().position(|f| *f == filter).unwrap();
         let preset = cx.update(|_, cx| screen.read(cx).date_filter.preset.clone());
-        cx.update(|_, cx| preset.update(cx, |c, cx| c.set_selected(Some(index), cx)));
+        cx.update(|window, cx| preset.update(cx, |c, cx| c.set_selected(Some(index), window, cx)));
     }
 
     #[gpui_kit::test]
@@ -946,7 +934,7 @@ mod tests {
         let form = form_of(screen, cx);
         let index = cx.update(|_, cx| form.read(cx).accounts.iter().position(|a| a.id == account.id).unwrap());
         let choice = cx.update(|_, cx| form.read(cx).account.clone());
-        cx.update(|_, cx| choice.update(cx, |c, cx| c.set_selected(Some(index), cx)));
+        cx.update(|window, cx| choice.update(cx, |c, cx| c.set_selected(Some(index), window, cx)));
         form
     }
 
@@ -1026,7 +1014,7 @@ mod tests {
             (f.amount.clone(), f.description.clone(), f.category.clone())
         });
         // Pick the first real income category (index 0 is "None").
-        cx.update(|_, cx| category.update(cx, |c, cx| c.set_selected(Some(1), cx)));
+        cx.update(|window, cx| category.update(cx, |c, cx| c.set_selected(Some(1), window, cx)));
         type_into(&amount, "100", cx);
         type_into(&description, "Paycheck", cx);
         cx.update(|_, cx| form.update(cx, |f, cx| f.submit(cx)));
@@ -1107,7 +1095,7 @@ mod tests {
     }
 
     fn pick(state: Entity<ChoiceState>, index: usize, cx: &mut VisualTestContext) {
-        cx.update(|_, cx| state.update(cx, |c, cx| c.set_selected(Some(index), cx)));
+        cx.update(|window, cx| state.update(cx, |c, cx| c.set_selected(Some(index), window, cx)));
     }
 
     #[gpui_kit::test]
@@ -1211,7 +1199,7 @@ mod tests {
     fn per_page_paginates_the_list(cx: &mut TestAppContext) {
         let (screen, _db, cx) = setup(cx);
         let per_page = cx.update(|_, cx| screen.read(cx).per_page.clone());
-        cx.update(|_, cx| per_page.update(cx, |c, cx| c.set_selected(Some(0), cx))); // 10 per page
+        cx.update(|window, cx| per_page.update(cx, |c, cx| c.set_selected(Some(0), window, cx))); // 10 per page
         cx.update(|_, cx| {
             let s = screen.read(cx);
             assert_eq!(s.applied_per_page, 10);

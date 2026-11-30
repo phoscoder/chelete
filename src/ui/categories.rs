@@ -8,10 +8,9 @@ use gpui_kit::{
     div, prelude::*, px, rems, Context, Entity, EventEmitter, Hsla, IntoElement, Render,
     SharedString, Subscription, Window,
 };
-use gpui_omarchy::{
-    button, icon, icon_button, input, select, ActiveTheme as _, ButtonVariant, ChoiceState,
-    IconName,
-};
+use super::kit::{table_frame, 
+    button, icon, icon_button, input, select, ActivePalette as _, ButtonVariant, ChoiceState,
+    IconName};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -148,7 +147,7 @@ impl CategoriesScreen {
     }
 
     fn section(&self, title: &str, kind: &str, cx: &mut Context<Self>) -> impl IntoElement {
-        let t = cx.omarchy().clone();
+        let t = cx.palette().clone();
         let rows: Vec<Category> = self
             .categories()
             .iter()
@@ -162,7 +161,7 @@ impl CategoriesScreen {
                 .child(format!("No {kind} categories"))
                 .into_any_element()
         } else {
-            let mut list = div().flex().flex_col().border_1().border_color(t.border);
+            let mut list = table_frame(cx);
             for (i, c) in rows.into_iter().enumerate() {
                 let count = self.counts.get(&c.id).copied().unwrap_or(0);
                 let color = c.color.as_deref().and_then(parse_hex).unwrap_or(t.secondary);
@@ -173,9 +172,9 @@ impl CategoriesScreen {
                         .flex()
                         .items_center()
                         .gap(rems(0.5))
-                        .px(rems(0.5))
-                        .py(rems(0.25))
-                        .when(i > 0, |r| r.border_t_1().border_color(t.border))
+                        .px(rems(0.75))
+                        .min_h(rems(2.75))
+                        .when(i > 0, |r| r.border_t_1().border_color(t.divider()))
                         .child(
                             div()
                                 .flex()
@@ -245,7 +244,7 @@ impl Render for CategoriesScreen {
             .relative()
             .size_full()
             .overflow_y_scroll()
-            .p(rems(1.5))
+            .px(rems(2.)).py(rems(1.75))
             .flex()
             .flex_col()
             .gap(rems(1.))
@@ -331,7 +330,7 @@ impl CategoryForm {
 
 impl Render for CategoryForm {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let t = cx.omarchy().clone();
+        let t = cx.palette().clone();
         let picker = div().flex().flex_wrap().gap(rems(0.25)).children(CATEGORY_ICONS.iter().map(|(name, label)| {
             let selected = self.selected_icon == *name;
             let name_owned = name.to_string();

@@ -11,8 +11,8 @@ use gpui_kit::{
     div, prelude::*, px, rems, Context, Div, Entity, Hsla, IntoElement, Render, SharedString,
     Subscription, Window,
 };
-use gpui_omarchy::chart::PieChart;
-use gpui_omarchy::{alert, empty_state, panel, select, ActiveTheme as _, ChoiceState, Status};
+use gpui_kit::component::chart::PieChart;
+use super::kit::{table_frame, table_head, table_row, alert, empty_state, panel, select, ActivePalette as _, ChoiceState, Status};
 use std::sync::Arc;
 
 const PER_PAGE: usize = 10;
@@ -118,9 +118,13 @@ fn empty_overview() -> Overview {
 }
 
 fn stat(title: &str, value: String, tint: Hsla, note: Option<String>, cx: &gpui_kit::App) -> Div {
-    let card = panel(title.to_string(), cx)
+    // A metric: small muted label over a large figure.
+    let t = cx.palette();
+    let card = panel("", cx)
         .flex_1()
-        .child(div().text_size(rems(1.5)).text_color(tint).child(value));
+        .gap(rems(0.5))
+        .child(div().font_weight(gpui_kit::FontWeight::MEDIUM).text_color(t.secondary).child(title.to_string()))
+        .child(div().text_size(rems(1.75)).font_weight(gpui_kit::FontWeight::SEMIBOLD).text_color(tint).child(value));
     match note {
         Some(n) => card.child(dim(n, cx)),
         None => card,
@@ -128,7 +132,7 @@ fn stat(title: &str, value: String, tint: Hsla, note: Option<String>, cx: &gpui_
 }
 
 fn donut(title: &str, data: &[CategoryTotal], empty: &str, id: &'static str, cx: &gpui_kit::App) -> Div {
-    let t = cx.omarchy();
+    let t = cx.palette();
     let slices: Vec<(SharedString, f32, Hsla)> = data
         .iter()
         .enumerate()
@@ -161,8 +165,8 @@ fn donut(title: &str, data: &[CategoryTotal], empty: &str, id: &'static str, cx:
 
 impl Render for OverviewScreen {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let t = cx.omarchy().clone();
-        let page = div().id("overview").relative().size_full().overflow_y_scroll().p(rems(1.5)).flex().flex_col().gap(rems(1.));
+        let t = cx.palette().clone();
+        let page = div().id("overview").relative().size_full().overflow_y_scroll().px(rems(2.)).py(rems(1.75)).flex().flex_col().gap(rems(1.));
 
         let overview = match &self.overview {
             Ok(o) => o,
@@ -195,7 +199,7 @@ impl Render for OverviewScreen {
                 .flex()
                 .flex_col()
                 .gap(rems(0.5))
-                .child(div().font_weight(gpui_kit::FontWeight::BOLD).child("Accounts"))
+                .child(div().text_size(rems(1.)).font_weight(gpui_kit::FontWeight::SEMIBOLD).text_color(t.bright).child("Accounts"))
                 .child(div().flex().flex_wrap().gap(rems(1.)).children(self.accounts.iter().map(|a| {
                     panel(a.name.clone(), cx).w(rems(14.)).child(div().text_size(rems(1.25)).child(format_balance(a.balance)))
                 })))
@@ -205,7 +209,7 @@ impl Render for OverviewScreen {
             .flex()
             .flex_col()
             .gap(rems(0.5))
-            .child(div().font_weight(gpui_kit::FontWeight::BOLD).child("Breakdown"))
+            .child(div().text_size(rems(1.)).font_weight(gpui_kit::FontWeight::SEMIBOLD).text_color(t.bright).child("Breakdown"))
             .child(
                 div()
                     .flex()
@@ -217,13 +221,8 @@ impl Render for OverviewScreen {
         let list = if rows.is_empty() {
             div().py(rems(1.)).text_color(t.secondary).child("No transactions match the selected filters.").into_any_element()
         } else {
-            let mut table = div().flex().flex_col().border_1().border_color(t.border).child(
-                div()
-                    .flex()
-                    .py(rems(0.375))
-                    .bg(t.surface)
-                    .text_color(t.bright)
-                    .font_weight(gpui_kit::FontWeight::BOLD)
+            let mut table = table_frame(cx).child(
+                table_head(cx)
                     .child(cell(Some(6.), "Date"))
                     .child(cell(None, "Description"))
                     .child(cell(None, "Category"))
@@ -237,12 +236,7 @@ impl Render for OverviewScreen {
                     .map(|d| d.format("%b %e").to_string())
                     .unwrap_or_else(|_| tx.transaction_date.clone());
                 table = table.child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .py(rems(0.25))
-                        .border_t_1()
-                        .border_color(t.border)
+                    table_row(cx)
                         .child(cell(Some(6.), date))
                         .child(cell(None, tx.description.clone()))
                         .child(cell(None, match category {
@@ -278,7 +272,7 @@ impl Render for OverviewScreen {
             .flex()
             .flex_col()
             .gap(rems(0.5))
-            .child(div().font_weight(gpui_kit::FontWeight::BOLD).child("Recent Transactions"))
+            .child(div().text_size(rems(1.)).font_weight(gpui_kit::FontWeight::SEMIBOLD).text_color(t.bright).child("Recent Transactions"))
             .child(
                 div()
                     .flex()
@@ -305,6 +299,7 @@ impl Render for OverviewScreen {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ui::kit::ChoiceStateExt as _;
     use crate::ui::test_support::{empty_db, init, seeded_db};
     use chelete_lib::date_filter::DateFilter;
     use gpui_kit::{TestAppContext, VisualTestContext};
@@ -315,7 +310,7 @@ mod tests {
     }
 
     fn pick(choice: &Entity<ChoiceState>, index: usize, cx: &mut VisualTestContext) {
-        cx.update(|_, cx| choice.update(cx, |c, cx| c.set_selected(Some(index), cx)));
+        cx.update(|window, cx| choice.update(cx, |c, cx| c.set_selected(Some(index), window, cx)));
     }
 
     #[gpui_kit::test]

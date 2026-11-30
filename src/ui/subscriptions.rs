@@ -16,9 +16,8 @@ use gpui_kit::{
     div, prelude::*, px, rems, App, Context, Entity, EventEmitter, IntoElement, Render,
     SharedString, Subscription as GpuiSubscription, Window,
 };
-use gpui_omarchy::{
-    button, icon_button, input, panel, select, ActiveTheme as _, ButtonVariant, ChoiceState, IconName,
-};
+use super::kit::{table_frame, table_head, table_row, 
+    button, icon_button, input, panel, select, ActivePalette as _, ButtonVariant, ChoiceState, IconName};
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -282,7 +281,7 @@ impl SubscriptionsScreen {
 
 impl Render for SubscriptionsScreen {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let t = cx.omarchy().clone();
+        let t = cx.palette().clone();
         let today = chrono::Local::now().date_naive();
         let filtered = self.filtered();
         let pager = self.pager();
@@ -315,13 +314,7 @@ impl Render for SubscriptionsScreen {
         let table = if rows.is_empty() {
             div().py(rems(3.)).flex().justify_center().text_color(t.secondary).child("No subscriptions found.").into_any_element()
         } else {
-            let header = div()
-                .flex()
-                .items_center()
-                .py(rems(0.375))
-                .bg(t.surface)
-                .text_color(t.bright)
-                .font_weight(gpui_kit::FontWeight::BOLD)
+            let header = table_head(cx)
                 .child(cell(Some(2.5), check("select-page", "", header_state, {
                     let screen = cx.entity();
                     move |_, cx| screen.update(cx, |s, cx| s.toggle_page(cx))
@@ -336,7 +329,7 @@ impl Render for SubscriptionsScreen {
                 .child(cell(Some(7.), div().flex().justify_end().child("Amount")))
                 .child(cell(Some(9.5), ""));
 
-            let mut list = div().flex().flex_col().border_1().border_color(t.border).child(header);
+            let mut list = table_frame(cx).child(header);
             for s in rows {
                 let next = next_payment_date(s.start_date.as_deref(), &s.frequency, today)
                     .map(|d| d.format("%Y-%m-%d").to_string());
@@ -347,13 +340,7 @@ impl Render for SubscriptionsScreen {
                 let key = |prefix: &str| SharedString::from(format!("{prefix}-{}", s.id));
                 let (view, edit, pay, del, status) = (s.clone(), s.clone(), s.clone(), s.id.clone(), s.clone());
                 list = list.child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .py(rems(0.25))
-                        .border_t_1()
-                        .border_color(t.border)
-                        .hover(|st| st.bg(t.surface))
+                    table_row(cx)
                         .child(cell(Some(2.5), check(key("sel"), "", if checked { gpui_kit::base::CheckboxState::Checked } else { gpui_kit::base::CheckboxState::Unchecked }, {
                             let screen = cx.entity();
                             move |_, cx| screen.update(cx, |s, cx| s.toggle(&row_id, cx))
@@ -424,7 +411,7 @@ impl Render for SubscriptionsScreen {
             .relative()
             .size_full()
             .overflow_y_scroll()
-            .p(rems(1.5))
+            .px(rems(2.)).py(rems(1.75))
             .flex()
             .flex_col()
             .gap(rems(1.))
@@ -637,7 +624,7 @@ impl Render for SubscriptionForm {
 
 /// Green for an active subscription, yellow for an inactive one.
 fn status_dot(active: bool, cx: &App) -> gpui_kit::Div {
-    let t = cx.omarchy();
+    let t = cx.palette();
     div()
         .size(rems(0.625))
         .rounded_full()
@@ -647,6 +634,7 @@ fn status_dot(active: bool, cx: &App) -> gpui_kit::Div {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ui::kit::ChoiceStateExt as _;
     use crate::ui::test_support::{init, seeded_db};
     use gpui_kit::component::calendar::Date;
     use gpui_kit::{TestAppContext, VisualTestContext};
@@ -750,7 +738,7 @@ mod tests {
             (f.amount.clone(), f.category.clone())
         });
         type_into(&amount, "35", cx);
-        cx.update(|_, cx| category.update(cx, |c, cx| c.set_selected(Some(0), cx)));
+        cx.update(|window, cx| category.update(cx, |c, cx| c.set_selected(Some(0), window, cx)));
         cx.update(|_, cx| form.update(cx, |f, cx| f.submit(cx)));
         cx.update(|_, cx| {
             let s = screen.read(cx);
@@ -829,7 +817,7 @@ mod tests {
         cx.update(|_, cx| screen.update(cx, |s, cx| { s.page = 2; cx.notify(); }));
         let filter = cx.update(|_, cx| screen.read(cx).filter.clone());
         // Items: all, weekly, bi_weekly, monthly, ... so index 3 is monthly.
-        cx.update(|_, cx| filter.update(cx, |f, cx| f.set_selected(Some(3), cx)));
+        cx.update(|window, cx| filter.update(cx, |f, cx| f.set_selected(Some(3), window, cx)));
         cx.update(|_, cx| {
             let s = screen.read(cx);
             assert_eq!(s.applied_filter, "monthly");
@@ -857,7 +845,7 @@ mod tests {
             f.status.clone()
         });
         // Items: active, inactive.
-        cx.update(|_, cx| status.update(cx, |c, cx| c.set_selected(Some(0), cx)));
+        cx.update(|window, cx| status.update(cx, |c, cx| c.set_selected(Some(0), window, cx)));
         cx.update(|_, cx| form.update(cx, |f, cx| f.submit(cx)));
         cx.update(|_, cx| assert!(screen.read(cx).subscriptions()[0].is_active));
     }

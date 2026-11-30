@@ -4,7 +4,7 @@ use gpui_kit::{
     div, prelude::*, rems, App, Context, Entity, EventEmitter, FocusHandle, Focusable,
     IntoElement, MouseButton, Render, SharedString, Subscription, Window,
 };
-use gpui_omarchy::{input, keycap, ActiveTheme as _};
+use super::kit::{input, keycap, ActivePalette as _};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {
@@ -38,7 +38,7 @@ fn entries() -> Vec<Entry> {
         .collect();
     for (label, command) in [
         ("Add Transaction", Command::AddTransaction),
-        ("Import Transactions (CSV)", Command::ImportTransactions),
+        ("Import Transactions (CSV or JSON)", Command::ImportTransactions),
         ("Add Account", Command::AddAccount),
         ("Add Category", Command::AddCategory),
         ("Add Subscription", Command::AddSubscription),
@@ -113,7 +113,7 @@ impl Palette {
 
 impl Render for Palette {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let t = cx.omarchy().clone();
+        let t = cx.palette().clone();
         let matches = self.matches(cx);
         let selected = self.selected.min(matches.len().saturating_sub(1));
         let empty = matches.is_empty();
@@ -153,7 +153,7 @@ impl Render for Palette {
             .flex()
             .justify_center()
             .pt(rems(5.))
-            .bg(t.background.opacity(0.6))
+            .bg(t.solid.opacity(0.6))
             .occlude()
             .on_mouse_down(
                 MouseButton::Left,
@@ -175,9 +175,9 @@ impl Render for Palette {
                     .flex_col()
                     .border_1()
                     .border_color(t.border)
-                    .bg(t.background)
+                    .bg(t.solid)
                     .font_family(t.font.clone())
-                    .text_size(rems(0.75))
+                    .text_size(rems(0.875))
                     .text_color(t.foreground)
                     .child(div().p(rems(0.5)).child(query))
                     .child(

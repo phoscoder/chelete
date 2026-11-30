@@ -26,7 +26,6 @@ toml = "0.8"
 dirs = "5"
 csv = "1.4.0"
 gpui-kit = { version = "=0.7.0" }
-gpui-omarchy = "0.2.0"
 
 # Read the COSMIC desktop theme when running under COSMIC (see src/ui/cosmic.rs).
 [target.'cfg(target_os = "linux")'.dependencies]

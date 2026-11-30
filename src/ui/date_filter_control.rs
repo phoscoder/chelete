@@ -5,7 +5,7 @@ use chelete_lib::date_filter::{date_range, DateFilter};
 use chrono::{Datelike, Duration, NaiveDate};
 use gpui_kit::component::date_picker::{DatePicker, DatePickerState, DateRangePreset};
 use gpui_kit::{div, prelude::*, rems, App, Context, Div, Entity, Subscription, Window};
-use gpui_omarchy::{select, ChoiceState};
+use super::kit::{select, ChoiceState};
 
 /// Width of the preset dropdown, for fields that sit beside it.
 pub const PRESET_WIDTH: f32 = 13.;

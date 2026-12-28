@@ -121,10 +121,14 @@ fn stat(title: &str, value: String, tint: Hsla, note: Option<String>, cx: &gpui_
     // A metric: small muted label over a large figure.
     let t = cx.palette();
     let card = panel("", cx)
-        .flex_1()
+        // Sized by its figure, so the row wraps rather than squeezing it.
+        .flex_grow(1.)
+        .flex_shrink_0()
+        .min_w(rems(11.))
         .gap(rems(0.5))
         .child(div().font_weight(gpui_kit::FontWeight::MEDIUM).text_color(t.secondary).child(title.to_string()))
-        .child(div().text_size(rems(1.75)).font_weight(gpui_kit::FontWeight::SEMIBOLD).text_color(tint).child(value));
+        // A figure never breaks across lines; the card grows instead.
+        .child(div().whitespace_nowrap().text_size(rems(1.75)).font_weight(gpui_kit::FontWeight::SEMIBOLD).text_color(tint).child(value));
     match note {
         Some(n) => card.child(dim(n, cx)),
         None => card,
@@ -186,8 +190,10 @@ impl Render for OverviewScreen {
         let filter_row = self.date_filter.render(today, window, cx);
 
         let net_tint = if summary.net >= 0 { t.success } else { t.danger };
+        // Wraps to two rows when wide fonts leave no room for four figures.
         let stats = div()
             .flex()
+            .flex_wrap()
             .gap(rems(1.))
             .child(stat("Total Balance", format_balance(overview.total_balance), t.foreground, None, cx))
             .child(stat("Income", format_money(summary.total_income), t.success, None, cx))
@@ -245,7 +251,7 @@ impl Render for OverviewScreen {
                                 .items_center()
                                 .gap(rems(0.25))
                                 .children(c.icon.as_deref().map(|n| category_icon(n, px(12.), t.secondary)))
-                                .child(c.name.clone())
+                                .child(div().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis().child(c.name.clone()))
                                 .into_any_element(),
                             None => dim("—", cx).into_any_element(),
                         }))

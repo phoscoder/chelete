@@ -356,7 +356,7 @@ impl Render for SubscriptionsScreen {
                                 .items_center()
                                 .gap(rems(0.25))
                                 .children(c.icon.as_deref().map(|n| category_icon(n, px(12.), t.secondary)))
-                                .child(c.name.clone())
+                                .child(div().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis().child(c.name.clone()))
                                 .into_any_element(),
                             None => dim("—", cx).into_any_element(),
                         }))

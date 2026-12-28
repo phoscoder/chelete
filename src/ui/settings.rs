@@ -14,12 +14,16 @@ fn row(label: &str, description: Option<&str>, value: impl IntoElement, cx: &App
         .flex()
         .items_center()
         .justify_between()
+        .gap(rems(1.))
         .child(
+            // Long descriptions wrap rather than push the control out of the card.
             div()
+                .flex_1()
+                .min_w_0()
                 .child(label.to_string())
                 .children(description.map(|d| div().text_color(t.secondary).child(d.to_string()))),
         )
-        .child(div().text_color(t.secondary).child(value))
+        .child(div().flex_shrink_0().text_color(t.secondary).child(value))
 }
 
 
@@ -176,6 +180,14 @@ impl Render for SettingsScreen {
     }
 }
 
+/// `path` with the home folder written as `~`.
+fn home_relative(path: &std::path::Path) -> String {
+    match dirs::home_dir().and_then(|home| path.strip_prefix(home).ok().map(|p| p.to_path_buf())) {
+        Some(rest) => format!("~/{}", rest.display()),
+        None => path.display().to_string(),
+    }
+}
+
 struct Page<'a> {
     scale: &'a Entity<ChoiceState>,
     corners: &'a Entity<ChoiceState>,
@@ -187,7 +199,7 @@ struct Page<'a> {
 fn render_page(page: Page, window: &mut Window, cx: &mut App) -> impl IntoElement {
     let t = cx.palette().clone();
     let style = Appearance::current(cx).style;
-    let font_hint = format!("Add .ttf or .otf files to {}", fonts::user_font_dir().display());
+    let font_hint = format!("Add .ttf or .otf files to {}", home_relative(&fonts::user_font_dir()));
 
     let appearance = panel("Appearance", cx)
         .child(row("Style", Some(style.description()), div().w(rems(12.)).child(select("theme-style", page.style, window, cx)), cx))

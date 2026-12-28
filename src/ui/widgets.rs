@@ -321,7 +321,8 @@ pub fn dim(text: impl Into<SharedString>, cx: &App) -> Div {
 
 /// A table cell: fixed width in rems, or flexible when `None`.
 pub fn cell(width: Option<f32>, child: impl IntoElement) -> Div {
-    let base = div().min_w_0().px(rems(0.75));
+    // Clip, so a long word cannot spill into the next column.
+    let base = div().min_w_0().overflow_hidden().px(rems(0.75));
     match width {
         Some(w) => base.w(rems(w)).flex_shrink_0().child(child),
         None => base.flex_1().child(child),

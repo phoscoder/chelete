@@ -2,7 +2,7 @@
 
 A fast, keyboard-driven personal finance tracker for Linux. Manage accounts, track spending and subscriptions, and project your balance without touching the mouse. Pick from a range of theme styles, from Minimal / Swiss to Neubrutalism, in any font you like.
 
-![Overview](images/overview.png)
+![Overview](images/overview-20261228.png)
 
 ## Features
 
@@ -22,21 +22,21 @@ The fonts each style needs ship with the app. You can also pick any installed fo
 
 | Neubrutalism | Glassmorphism | Terminal |
 |:------------:|:-------------:|:--------:|
-| ![Neubrutalism](images/style-neubrutalism.png) | ![Glassmorphism](images/style-glass.png) | ![Terminal](images/style-terminal.png) |
+| ![Neubrutalism](images/style-neubrutalism-20261228.png) | ![Glassmorphism](images/style-glass-20261228.png) | ![Terminal](images/style-terminal-20261228.png) |
 
 ## Screenshots
 
 | Overview | Transactions | Accounts |
 |:--------:|:------------:|:--------:|
-| ![Overview](images/overview.png) | ![Transactions](images/transactions.png) | ![Accounts](images/accounts.png) |
+| ![Overview](images/overview-20261228.png) | ![Transactions](images/transactions-20261228.png) | ![Accounts](images/accounts-20261228.png) |
 
 | Categories | Subscriptions | Projections |
 |:----------:|:-------------:|:-----------:|
-| ![Categories](images/categories.png) | ![Subscriptions](images/subscriptions.png) | ![Projections](images/projections.png) |
+| ![Categories](images/categories-20261228.png) | ![Subscriptions](images/subscriptions-20261228.png) | ![Projections](images/projections-20261228.png) |
 
 | Settings | Overview (Collapsed) |
 |:--------:|:--------------------:|
-| ![Settings](images/settings.png) | ![Overview Collapsed](images/overview-collapsed.png) |
+| ![Settings](images/settings-20261228.png) | ![Overview Collapsed](images/overview-collapsed-20261228.png) |
 
 ## Tech Stack
 

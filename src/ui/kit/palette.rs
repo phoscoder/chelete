@@ -1,10 +1,22 @@
-//! The app's colours, fonts and corner radius, and their projection onto
-//! gpui-component's theme (which also feeds gpui-base's primitives).
-//!
-//! On COSMIC the palette comes from the COSMIC theme (see `ui::cosmic`);
-//! elsewhere it comes from gpui-component's own light or dark theme.
+//! The app's colours, fonts, corners, borders and shadows, and their
+//! projection onto gpui-component's theme (which also feeds gpui-base's
+//! primitives). Each theme style (see `styles`) produces one.
 use gpui_kit::component::{Theme as ComponentTheme, ThemeMode};
-use gpui_kit::{px, App, Global, Hsla, Pixels, SharedString};
+use gpui_kit::{
+    black, point, px, App, BoxShadow, Global, Hsla, Pixels, SharedString, WindowBackgroundAppearance,
+};
+
+/// How raised surfaces are set off from the page.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Elevation {
+    /// Flat: borders only.
+    Flat,
+    /// A soft, blurred drop shadow.
+    Soft,
+    /// A solid, unblurred shadow offset down and right by this many pixels,
+    /// in the card border colour (neubrutalism).
+    Hard(f32),
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Palette {
@@ -36,13 +48,20 @@ pub struct Palette {
     /// Corner radius the source theme uses for controls and for large surfaces.
     pub radius: Pixels,
     pub radius_lg: Pixels,
+    /// Border width of cards, tables, dialogs and outlined controls.
+    pub border_width: Pixels,
+    /// Border colour of cards, tables and dialogs.
+    pub card_border: Hsla,
+    pub elevation: Elevation,
+    /// See-through and blurred for glass styles, opaque otherwise.
+    pub window_background: WindowBackgroundAppearance,
 }
 impl Global for Palette {}
 
 /// How rounded corners are, chosen in Settings.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Corners {
-    /// Whatever the desktop theme uses.
+    /// Whatever the theme style uses.
     #[default]
     System,
     Square,
@@ -63,7 +82,7 @@ impl Corners {
 
     pub fn label(self) -> &'static str {
         match self {
-            Corners::System => "Desktop default",
+            Corners::System => "Style default",
             Corners::Square => "Square",
             Corners::Rounded => "Rounded",
         }
@@ -85,13 +104,54 @@ impl ActivePalette for App {
 
 impl Palette {
     /// Selected rows and items.
+    /// Solid over an opaque page, so hard shadows beneath cannot show through.
     pub fn selected_fill(&self) -> Hsla {
-        self.foreground.opacity(0.12)
+        if self.background.a < 1. {
+            self.foreground.opacity(0.12)
+        } else {
+            mix(self.background, self.foreground, 0.12)
+        }
     }
 
     /// Hairlines: card and table borders, rules between rows.
     pub fn divider(&self) -> Hsla {
         self.foreground.opacity(0.1)
+    }
+
+    /// The colour of card edges: the style's border when it is bold, a
+    /// faint hairline otherwise.
+    pub fn card_edge(&self) -> Hsla {
+        if self.bold_borders() { self.card_border } else { self.divider() }
+    }
+
+    /// Whether borders are drawn heavier than a hairline.
+    pub fn bold_borders(&self) -> bool {
+        self.border_width > px(1.)
+    }
+
+    /// The shadow under cards and tables.
+    pub fn card_shadow(&self) -> Vec<BoxShadow> {
+        match self.elevation {
+            Elevation::Flat => Vec::new(),
+            Elevation::Soft => vec![shadow(black().opacity(if self.dark { 0.35 } else { 0.08 }), 0., 2., 8.)],
+            Elevation::Hard(offset) => vec![shadow(self.card_border, offset, offset, 0.)],
+        }
+    }
+
+    /// The shadow under buttons, smaller than a card's.
+    pub fn control_shadow(&self) -> Vec<BoxShadow> {
+        match self.elevation {
+            Elevation::Hard(offset) => vec![shadow(self.card_border, offset * 0.6, offset * 0.6, 0.)],
+            _ => Vec::new(),
+        }
+    }
+
+    /// The shadow under dialogs: every style lifts dialogs off the page.
+    pub fn dialog_shadow(&self) -> Vec<BoxShadow> {
+        match self.elevation {
+            Elevation::Hard(offset) => vec![shadow(self.card_border, offset + 2., offset + 2., 0.)],
+            _ => vec![shadow(black().opacity(0.24), 0., 8., 24.)],
+        }
     }
 
     /// Radius after the Corners setting.
@@ -104,7 +164,6 @@ impl Palette {
     }
 
     /// gpui-component's built-in theme for the system light/dark appearance.
-    /// Used where no desktop theme is followed.
     pub fn component_default(cx: &mut App) -> Self {
         ComponentTheme::change(cx.window_appearance(), None, cx);
         let t = ComponentTheme::global(cx);
@@ -129,6 +188,10 @@ impl Palette {
             mono_font: t.mono_font_family.clone(),
             radius: t.radius,
             radius_lg: t.radius_lg,
+            border_width: px(1.),
+            card_border: t.border,
+            elevation: Elevation::Flat,
+            window_background: WindowBackgroundAppearance::Opaque,
         }
     }
 
@@ -146,6 +209,9 @@ impl Palette {
             t.mono_font_family = p.mono_font.clone();
             t.radius = radius;
             t.radius_lg = radius_lg;
+            // Soft styles let controls cast gpui-component's own small shadow;
+            // hard-shadow styles draw theirs in the kit wrappers instead.
+            t.shadow = p.elevation == Elevation::Soft;
 
             let hover = p.foreground.opacity(0.08);
             let active = p.foreground.opacity(0.16);
@@ -172,7 +238,8 @@ impl Palette {
             t.muted_foreground = p.secondary;
             t.accent = p.selection;
             t.accent_foreground = p.foreground;
-            t.popover = p.surface;
+            // Menus and dropdowns sit over content: keep them opaque.
+            t.popover = p.solid;
             t.popover_foreground = p.foreground;
 
             t.button = p.surface;
@@ -230,14 +297,26 @@ impl Palette {
             t.chart_4 = p.chart[3];
             t.chart_5 = p.chart[4];
         });
+        let background = self.window_background;
+        let changed = cx.try_global::<Palette>().is_none_or(|old| old.window_background != background);
         cx.set_global(self);
+        if changed {
+            // Windows being updated right now refuse this; their owner sets it.
+            for window in cx.windows() {
+                let _ = window.update(cx, |_, window, _| window.set_background_appearance(background));
+            }
+        }
         cx.refresh_windows();
     }
+}
 
-    /// Re-apply the current palette, after the Corners setting changes.
-    pub fn reapply(cx: &mut App) {
-        if let Some(p) = cx.try_global::<Palette>().cloned() {
-            p.apply(cx);
-        }
-    }
+fn shadow(color: Hsla, x: f32, y: f32, blur: f32) -> BoxShadow {
+    BoxShadow { color, offset: point(px(x), px(y)), blur_radius: px(blur), spread_radius: px(0.), inset: false }
+}
+
+/// `a` moved `amount` of the way towards `b`, in sRGB.
+fn mix(a: Hsla, b: Hsla, amount: f32) -> Hsla {
+    let (a, b) = (a.to_rgb(), b.to_rgb());
+    let lerp = |x: f32, y: f32| x + (y - x) * amount;
+    gpui_kit::Rgba { r: lerp(a.r, b.r), g: lerp(a.g, b.g), b: lerp(a.b, b.b), a: lerp(a.a, b.a) }.into()
 }

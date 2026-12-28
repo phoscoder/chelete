@@ -23,9 +23,9 @@ pub fn empty_db() -> Arc<DbState> {
 pub fn init(cx: &mut TestAppContext) {
     cx.update(|cx| {
         gpui_kit::init(cx);
-        // A fixed theme: following COSMIC would start a filesystem watcher,
-        // which the deterministic test scheduler rejects.
-        super::kit::Palette::component_default(cx).apply(cx);
+        // Bundled fonts only: the user's font folder is no business of tests.
+        super::kit::fonts::load_bundled(cx);
+        super::kit::Appearance::default().apply(cx);
         super::install(cx);
     });
 }

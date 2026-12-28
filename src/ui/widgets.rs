@@ -95,16 +95,10 @@ pub fn modal_sized(
                 .flex_col()
                 .gap(rems(1.))
                 .p(rems(1.5))
-                .border_1()
-                .border_color(t.divider())
+                .border(t.border_width)
+                .border_color(t.card_edge())
                 .rounded(dialog_radius)
-                .shadow(vec![gpui_kit::BoxShadow {
-                    color: gpui_kit::black().opacity(0.24),
-                    offset: gpui_kit::point(px(0.), px(8.)),
-                    blur_radius: px(24.),
-                    spread_radius: px(0.),
-                    inset: false,
-                }])
+                .shadow(t.dialog_shadow())
                 .bg(t.solid)
                 .font_family(t.font.clone())
                 .text_size(rems(0.875))

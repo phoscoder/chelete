@@ -1,24 +1,28 @@
 # Chelete
 
-A fast, keyboard-driven personal finance tracker for Linux. Manage accounts, track spending, and visualize your finances without touching the mouse. Built for [Omarchy](https://github.com/basecamp/omarchy) with live theme integration — it adapts to whatever desktop theme you're running.
+A fast, keyboard-driven personal finance tracker for Linux. Manage accounts, track spending and subscriptions, and project your balance without touching the mouse. Pick from a range of theme styles, from Minimal / Swiss to Neubrutalism, in any font you like.
 
 ![Overview](images/overview.png)
 
 ## Features
 
-- Track accounts, transactions, and categories
-- Overview dashboard with balance, income, and expenses
-- Omarchy theme integration with live switching
+- Track accounts, transactions, categories and subscriptions
+- Overview dashboard with balance, income, expenses and breakdowns
+- Balance projections over months or years
+- Import transactions from CSV or JSON, export your data
+- Theme styles and font choice, switched live in Settings
 - Keyboard-first navigation with Ctrl+ shortcuts
 - Command palette (Ctrl+K)
 
-## Omarchy Theme Integration
+## Theme Styles
 
-Chelete adapts to whichever theme is set in Omarchy. Switch your system theme and the app follows instantly.
+Choose a style in Settings: System (light or dark with your desktop), Soft Neubrutalism, Neubrutalism, Editorial, Minimal / Swiss, Glassmorphism, Hand Drawn, Terminal or Linear Dark. Each brings its own colours, type, borders and shadows.
 
-| Tokyo Night | Gruvbox | Solitude |
-|:-----------:|:-------:|:--------:|
-| ![Tokyo Night](images/tokyo.png) | ![Gruvbox](images/gruvbox.png) | ![Solitude](images/solitude.png) |
+The fonts each style needs ship with the app. You can also pick any installed font, or drop `.ttf` / `.otf` files into `~/.local/share/com.chelete.app/fonts/`.
+
+| Neubrutalism | Glassmorphism | Terminal |
+|:------------:|:-------------:|:--------:|
+| ![Neubrutalism](images/style-neubrutalism.png) | ![Glassmorphism](images/style-glass.png) | ![Terminal](images/style-terminal.png) |
 
 ## Screenshots
 
@@ -26,27 +30,27 @@ Chelete adapts to whichever theme is set in Omarchy. Switch your system theme an
 |:--------:|:------------:|:--------:|
 | ![Overview](images/overview.png) | ![Transactions](images/transactions.png) | ![Accounts](images/accounts.png) |
 
-| Categories | Settings | Command Palette |
-|:----------:|:--------:|:---------------:|
-| ![Categories](images/categories.png) | ![Settings](images/settings.png) | ![Command](images/command.png) |
+| Categories | Subscriptions | Projections |
+|:----------:|:-------------:|:-----------:|
+| ![Categories](images/categories.png) | ![Subscriptions](images/subscriptions.png) | ![Projections](images/projections.png) |
 
-| Overview (Collapsed) |
-|:--------------------:|
-| ![Overview Collapsed](images/overview-collapsed.png) |
+| Settings | Overview (Collapsed) |
+|:--------:|:--------------------:|
+| ![Settings](images/settings.png) | ![Overview Collapsed](images/overview-collapsed.png) |
 
 ## Tech Stack
 
 - [Rust](https://www.rust-lang.org/) — the whole app, UI included
-- [GPUI](https://www.gpui.rs/) through [gpui-kit](https://gpui-kit.com/) — GPU-rendered native UI
-- [gpui-omarchy](https://github.com/huacnlee/gpui-omarchy) — Omarchy-styled controls and live theme following
+- [GPUI](https://www.gpui.rs/) through [gpui-kit](https://gpui-kit.com/) — GPU-rendered native UI, controls and theming
 - [SQLite](https://www.sqlite.org/) (rusqlite) — local database
 - [Lucide](https://lucide.dev/) — icons, from the gpui-kit asset bundle
+- Bundled fonts under the SIL Open Font License: Barlow, Fira Sans, IBM Plex Mono, IBM Plex Serif, Kalam, Poppins, Space Mono
 
 ## Requirements
 
 Build dependencies on Linux: a Rust toolchain, `clang`, `cmake`, `pkg-config`, and the development packages for Wayland, xkbcommon, fontconfig and Vulkan.
 
-On Arch / Omarchy:
+On Arch:
 
 ```bash
 sudo pacman -S --needed rust clang cmake pkgconf wayland libxkbcommon libxkbcommon-x11 fontconfig vulkan-icd-loader

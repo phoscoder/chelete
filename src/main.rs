@@ -10,11 +10,12 @@ fn main() {
         database::init_database().expect("failed to open database"),
     ));
 
+    let prefs = Prefs::load();
     gpui_kit::application()
         .with_assets(gpui_kit::assets::AllAssets)
         .run(move |cx| {
             gpui_kit::init(cx);
-            ui::init_theme(cx);
+            ui::init_theme(&prefs, cx);
             ui::install(cx);
             cx.on_action(|_: &ui::Quit, cx| cx.quit());
             cx.on_window_closed(|cx, _| {
@@ -37,12 +38,12 @@ fn main() {
                 // Lets window rules and the desktop entry find the app (class "chelete").
                 app_id: Some("chelete".into()),
                 window_min_size: Some(size(px(760.), px(520.))),
-                // See-through and blurred when COSMIC's frosted windows are on.
+                // See-through and blurred for the glass style.
                 window_background: ui::window_background(cx),
                 ..Default::default()
             };
             gpui_kit::open_window(options, cx, |window, cx| {
-                cx.new(|cx| ui::Shell::new(db, Prefs::load(), true, window, cx))
+                cx.new(|cx| ui::Shell::new(db, prefs, true, window, cx))
             })
             .expect("open window");
             cx.activate(true);

@@ -28,8 +28,9 @@ fn item(
         .justify_start()
         .child(icon(icon_name).size(rems(1.)))
         .when(!collapsed, |b| {
-            b.child(div().flex_1().child(label))
-                .child(div().text_color(t.secondary).child(keycap(shortcut, cx)))
+            // Wide fonts truncate the label; the shortcut always fits.
+            b.child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis().child(label))
+                .child(div().flex_shrink_0().text_color(t.secondary).child(keycap(shortcut, cx)))
         })
 }
 

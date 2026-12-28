@@ -1,7 +1,6 @@
 //! GPUI front end: app shell, sidebar, command palette and screens.
 mod accounts;
 mod categories;
-mod cosmic;
 mod csv_import;
 mod date_field;
 mod date_filter_control;
@@ -115,19 +114,26 @@ pub const SHELL_CONTEXT: &str = "Shell";
 pub const PALETTE_CONTEXT: &str = "Palette";
 pub const MODAL_CONTEXT: &str = "Modal";
 
-/// Theme the app: from the COSMIC theme on COSMIC, otherwise gpui-component's
-/// own light or dark theme to match the system. Call after `gpui_kit::init`.
-pub fn init_theme(cx: &mut App) {
-    if cosmic::is_session() {
-        cosmic::follow(cx);
-    } else {
-        kit::Palette::component_default(cx).apply(cx);
+/// Load the fonts and theme the app with the saved style. Call after
+/// `gpui_kit::init`.
+pub fn init_theme(prefs: &chelete_lib::prefs::Prefs, cx: &mut App) {
+    kit::fonts::load(cx);
+    appearance_from(prefs).apply(cx);
+}
+
+/// The style and fonts saved in the preferences.
+pub fn appearance_from(prefs: &chelete_lib::prefs::Prefs) -> kit::Appearance {
+    kit::Appearance {
+        style: kit::ThemeStyle::from_key(&prefs.style),
+        font: prefs.font.clone().map(Into::into),
+        mono_font: prefs.mono_font.clone().map(Into::into),
     }
 }
 
-/// The window background the desktop theme asks for.
+/// The window background the theme style asks for.
 pub fn window_background(cx: &App) -> gpui_kit::WindowBackgroundAppearance {
-    cosmic::window_background(cx)
+    use kit::ActivePalette as _;
+    cx.palette().window_background
 }
 
 pub fn install(cx: &mut App) {

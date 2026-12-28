@@ -5,7 +5,7 @@ use super::palette::ActivePalette as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::base::{Checkbox, CheckboxIndicator, CheckboxState};
 use gpui_kit::component::input::{Input, InputState};
-use gpui_kit::component::select::{Select, SelectItem, SelectState};
+use gpui_kit::component::select::{SearchableVec, Select, SelectItem, SelectState};
 use gpui_kit::component::{Icon, IndexPath};
 use gpui_kit::{div, prelude::*, rems, App, Context, Div, ElementId, Entity, SharedString, Window};
 
@@ -25,12 +25,22 @@ pub fn button(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
     variant: ButtonVariant,
-    _cx: &App,
+    cx: &App,
 ) -> Button {
+    let t = cx.palette();
     let label = label.into();
     // The default size: 32px tall with 14px text, like the body copy.
     let button = Button::new(id);
     let button = if label.is_empty() { button } else { button.label(label) };
+    // Bold-bordered styles outline every filled button and cast a hard
+    // shadow. Ghost buttons have no fill, so a shadow would show through.
+    let button = if variant == ButtonVariant::Ghost {
+        button
+    } else if t.bold_borders() {
+        button.border(t.border_width).border_color(t.card_border).shadow(t.control_shadow())
+    } else {
+        button.shadow(t.control_shadow())
+    };
     match variant {
         ButtonVariant::Primary => button.primary(),
         ButtonVariant::Secondary => button.secondary(),
@@ -155,23 +165,54 @@ pub fn select(id: impl Into<ElementId>, state: &Entity<ChoiceState>, _window: &m
     Select::new(state).id(id)
 }
 
+/// Selection state for a long list the user can type to filter, such as fonts.
+pub type FontChoiceState = SelectState<SearchableVec<ChoiceItem>>;
+
+/// A filterable choice of `(value, label)` items, starting on `selected`.
+pub fn font_choice<V: 'static>(
+    items: Vec<(String, String)>,
+    selected: &str,
+    window: &mut Window,
+    cx: &mut Context<V>,
+) -> Entity<FontChoiceState> {
+    let index = items.iter().position(|(v, _)| v == selected);
+    let items: Vec<ChoiceItem> = items.into_iter().map(|(v, l)| ChoiceItem::new(v, l)).collect();
+    cx.new(|cx| SelectState::new(SearchableVec::from(items), index.map(IndexPath::new), window, cx).searchable(true))
+}
+
+pub fn searchable_select(
+    id: impl Into<ElementId>,
+    state: &Entity<FontChoiceState>,
+    _window: &mut Window,
+    _cx: &mut App,
+) -> Select<SearchableVec<ChoiceItem>> {
+    Select::new(state).id(id)
+}
+
 // ── surfaces ────────────────────────────────────────────────────────
 
-/// A titled card: flat surface, hairline border, 24px padding.
-pub fn panel(title: impl Into<SharedString>, cx: &App) -> Div {
+/// The border, corners, shadow and fill every card shares.
+fn card(cx: &App) -> Div {
     let t = cx.palette();
     let (_, radius_lg) = t.corner_radius(cx);
-    let title = title.into();
     div()
+        .border(t.border_width)
+        .border_color(t.card_edge())
+        .rounded(radius_lg)
+        .shadow(t.card_shadow())
+        .bg(t.surface)
+}
+
+/// A titled card: surface fill, the style's border, 24px padding.
+pub fn panel(title: impl Into<SharedString>, cx: &App) -> Div {
+    let t = cx.palette();
+    let title = title.into();
+    card(cx)
         .flex()
         .flex_col()
         .min_w_0()
         .gap(rems(1.))
         .p(rems(1.5))
-        .border_1()
-        .border_color(t.divider())
-        .rounded(radius_lg)
-        .bg(t.surface)
         .when(!title.is_empty(), |d| {
             d.child(
                 div()
@@ -185,18 +226,9 @@ pub fn panel(title: impl Into<SharedString>, cx: &App) -> Div {
 
 // ── tables ──────────────────────────────────────────────────────────
 
-/// The card a table sits in: rounded, hairline border, surface fill.
+/// The card a table sits in.
 pub fn table_frame(cx: &App) -> Div {
-    let t = cx.palette();
-    let (_, radius_lg) = t.corner_radius(cx);
-    div()
-        .flex()
-        .flex_col()
-        .overflow_hidden()
-        .border_1()
-        .border_color(t.divider())
-        .rounded(radius_lg)
-        .bg(t.surface)
+    card(cx).flex().flex_col().overflow_hidden()
 }
 
 /// The column-heading row: 40px, 13px semibold, muted.

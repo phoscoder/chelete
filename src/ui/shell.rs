@@ -15,7 +15,8 @@ use gpui_kit::{
     div, prelude::*, rems, Context, Entity, FocusHandle, Focusable, IntoElement, Render, Subscription,
     Window,
 };
-use super::kit::{ActivePalette as _, Corners, Palette as AppPalette};
+use super::kit::{ActivePalette as _, Appearance, Corners, ThemeStyle};
+use gpui_kit::SharedString;
 use std::sync::Arc;
 
 pub struct Shell {
@@ -57,14 +58,27 @@ impl Shell {
         let text_scale = clamp_text_scale(prefs.text_scale);
         super::text_scale::set_text_scale(text_scale, window, cx);
         let corners = Corners::from_key(&prefs.corners);
-        if cx.try_global::<Corners>() != Some(&corners) {
+        let appearance = super::appearance_from(&prefs);
+        if cx.try_global::<Corners>() != Some(&corners) || Appearance::current(cx) != appearance {
             cx.set_global(corners);
-            AppPalette::reapply(cx);
+            appearance.clone().apply(cx);
+            window.set_background_appearance(super::window_background(cx));
         }
-        let settings = cx.new(|cx| SettingsScreen::new(text_scale, corners, window, cx));
+        let settings = cx.new(|cx| SettingsScreen::new(text_scale, corners, &appearance, window, cx));
         cx.subscribe_in(&settings, window, |this, _, event: &SettingsEvent, window, cx| match event {
             SettingsEvent::TextScale(percent) => this.set_text_scale(*percent, window, cx),
-            SettingsEvent::Corners(corners) => this.set_corners(*corners, cx),
+            SettingsEvent::Corners(corners) => this.set_corners(*corners, window, cx),
+            SettingsEvent::Style(style) => this.set_style(*style, window, cx),
+            SettingsEvent::Font(font) => this.set_font(font.clone(), window, cx),
+            SettingsEvent::MonoFont(font) => this.set_mono_font(font.clone(), window, cx),
+        })
+        .detach();
+        // The System style follows the system's light or dark setting live.
+        cx.observe_window_appearance(window, |_, window, cx| {
+            if Appearance::current(cx).style == ThemeStyle::System {
+                Appearance::refresh(cx);
+                window.refresh();
+            }
         })
         .detach();
         cx.subscribe(&transactions, Self::on_screen_event).detach();
@@ -141,10 +155,34 @@ impl Shell {
     }
 
     /// Round or square every control and card.
-    pub fn set_corners(&mut self, corners: Corners, cx: &mut Context<Self>) {
+    pub fn set_corners(&mut self, corners: Corners, window: &mut Window, cx: &mut Context<Self>) {
         cx.set_global(corners);
-        AppPalette::reapply(cx);
         self.prefs.corners = corners.key().to_string();
+        self.restyle(window, cx);
+    }
+
+    /// Switch to another theme style.
+    pub fn set_style(&mut self, style: ThemeStyle, window: &mut Window, cx: &mut Context<Self>) {
+        self.prefs.style = style.key().to_string();
+        self.restyle(window, cx);
+    }
+
+    /// Draw text in `font`, or in the style's own font when None.
+    pub fn set_font(&mut self, font: Option<SharedString>, window: &mut Window, cx: &mut Context<Self>) {
+        self.prefs.font = font.map(|f| f.to_string());
+        self.restyle(window, cx);
+    }
+
+    pub fn set_mono_font(&mut self, font: Option<SharedString>, window: &mut Window, cx: &mut Context<Self>) {
+        self.prefs.mono_font = font.map(|f| f.to_string());
+        self.restyle(window, cx);
+    }
+
+    /// Re-theme from the preferences and save them.
+    fn restyle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        super::appearance_from(&self.prefs).apply(cx);
+        // This window is mid-update, so the palette cannot reach it itself.
+        window.set_background_appearance(super::window_background(cx));
         if self.persist {
             self.prefs.save();
         }
@@ -515,6 +553,33 @@ mod tests {
         cx.update(|window, cx| settings.update(cx, |s, cx| s.choose_corners(Corners::Rounded, window, cx)));
         assert!(radius(cx) > gpui_kit::px(0.));
         cx.update(|_, cx| assert_eq!(shell.read(cx).prefs.corners, "rounded"));
+    }
+
+    #[gpui_kit::test]
+    fn the_style_setting_restyles_the_app_and_is_remembered(cx: &mut TestAppContext) {
+        use gpui_kit::component::Theme as ComponentTheme;
+        let (shell, cx) = setup(cx);
+        let settings = cx.update(|_, cx| shell.read(cx).settings.clone());
+
+        cx.update(|window, cx| settings.update(cx, |s, cx| s.choose_style(ThemeStyle::Neubrutalism, window, cx)));
+        cx.update(|_, cx| {
+            assert_eq!(shell.read(cx).prefs.style, "neubrutalism");
+            let p = cx.palette();
+            assert_eq!(p.name.as_ref(), "Neubrutalism");
+            assert!(p.bold_borders());
+            assert_eq!(ComponentTheme::global(cx).font_family.as_ref(), "Space Mono");
+        });
+
+        cx.update(|window, cx| settings.update(cx, |s, cx| s.choose_style(ThemeStyle::Terminal, window, cx)));
+        cx.update(|_, cx| {
+            assert!(cx.palette().dark);
+            assert!(ComponentTheme::global(cx).mode.is_dark());
+        });
+        cx.update(|window, cx| shell.update(cx, |s, cx| s.set_font(Some("Kalam".into()), window, cx)));
+        cx.update(|_, cx| {
+            assert_eq!(shell.read(cx).prefs.font.as_deref(), Some("Kalam"));
+            assert_eq!(cx.palette().font.as_ref(), "Kalam", "the font override wins over the style's");
+        });
     }
 
     #[gpui_kit::test]

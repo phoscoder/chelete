@@ -40,6 +40,19 @@ pub struct Prefs {
     /// Corner style: "system", "square" or "rounded".
     #[serde(default = "default_corners")]
     pub corners: String,
+    /// Theme style key, such as "system" or "neubrutalism".
+    #[serde(default = "default_style")]
+    pub style: String,
+    /// Font family for text, replacing the style's. None keeps the style's.
+    #[serde(default)]
+    pub font: Option<String>,
+    /// Font family for numbers in code-like places, such as shortcuts.
+    #[serde(default)]
+    pub mono_font: Option<String>,
+}
+
+fn default_style() -> String {
+    "system".into()
 }
 
 fn default_corners() -> String {
@@ -48,7 +61,14 @@ fn default_corners() -> String {
 
 impl Default for Prefs {
     fn default() -> Self {
-        Self { sidebar_collapsed: false, text_scale: DEFAULT_TEXT_SCALE, corners: default_corners() }
+        Self {
+            sidebar_collapsed: false,
+            text_scale: DEFAULT_TEXT_SCALE,
+            corners: default_corners(),
+            style: default_style(),
+            font: None,
+            mono_font: None,
+        }
     }
 }
 
@@ -89,6 +109,15 @@ mod tests {
         let p: Prefs = serde_json::from_str(r#"{"sidebar_collapsed": true}"#).unwrap();
         assert!(p.sidebar_collapsed);
         assert_eq!(p.text_scale, DEFAULT_TEXT_SCALE);
+    }
+
+    #[test]
+    fn files_written_before_theme_styles_existed_still_load() {
+        let p: Prefs = serde_json::from_str(r#"{"text_scale": 125, "corners": "square"}"#).unwrap();
+        assert_eq!(p.style, "system");
+        assert_eq!(p.font, None);
+        assert_eq!(p.mono_font, None);
+        assert_eq!(p.corners, "square");
     }
 
     #[test]
